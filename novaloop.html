@@ -44,6 +44,7 @@ input[type=range]{accent-color:var(--accent);width:110px}
 .c.tl{background:#3a3f55;background:color-mix(in srgb,var(--c) 55%,var(--knob))}
 .c.on.ph{background:#fff}
 .dim{opacity:.4}
+.ocw{display:flex;flex-direction:column;gap:2px}.ocw button{padding:2px 8px;font-size:.55rem}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .pb{min-width:34px;padding:7px 8px}.pb.has{border-color:var(--dim)}.pb.cur{border-color:var(--accent);color:var(--accent);box-shadow:0 0 8px rgba(0,255,231,.3)}
 .chip{border-color:var(--accent3);color:var(--accent3)}.chip.sel{box-shadow:0 0 8px var(--accent3)}.chip.now{background:var(--accent3);color:#000}
@@ -162,7 +163,7 @@ function drawLane(i){const L=S.lanes[i],g=$('g'+i);let h='';const tl={};L.notes.
 function drawAll(){S.lanes.forEach((_,i)=>$('g'+i)&&drawLane(i))}
 function build(){const root=$('lanes');root.innerHTML='';S.lanes.forEach((L,i)=>{const d=document.createElement('div');d.className='panel lane';d.style.setProperty('--c',L.c);
  d.innerHTML='<div class="lh"><button class="nm">'+L.n+'</button>'+
-  (L.t=='d'?'<span class="hint">keys: C kick · D snare · E clap · F hat · G open · A tom · B crash</span>':'<select class="in">'+L.list.map(x=>'<option value="'+x[0]+'"'+(x[0]==L.instr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><select class="oc" title="octave shift">'+[-2,-1,0,1,2].map(x=>'<option value="'+x+'"'+(x==O(i)?' selected':'')+'>OCT '+(x>0?'+':'')+x+'</option>').join('')+'</select>')+
+  (L.t=='d'?'<span class="hint">keys: C kick · D snare · E clap · F hat · G open · A tom · B crash</span>':'<select class="in">'+L.list.map(x=>'<option value="'+x[0]+'"'+(x[0]==L.instr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><span class="ocw"><button class="op" title="octave up">OCT +</button><button class="om" title="octave down">OCT −</button></span><span class="ov hint"></span>')+
   '<input type="range" class="vol" min="0" max="1" step=".01" value="'+L.vol+'" title="volume"><button class="mu'+(M(i)?' on':'')+'">MUTE</button><button class="cl">CLEAR</button></div><div class="g" id="g'+i+'"></div>';
  root.appendChild(d);
  d.querySelector('.nm').onclick=()=>{arm=i;ui()};
@@ -170,7 +171,7 @@ function build(){const root=$('lanes');root.innerHTML='';S.lanes.forEach((L,i)=>
  d.querySelector('.mu').onclick=()=>{setM(i,!M(i));drawSong();save()};
  d.querySelector('.cl').onclick=()=>{undo.push({i,p:cur,n:JSON.stringify(L.notes)});L.notes=[];drawLane(i);save()};
  const si=d.querySelector('.in');if(si)si.onchange=e=>{const x=sec();if(x){x.ins=x.ins||[];x.ins[i]=e.target.value}else L.instr=e.target.value;loadInstr(i);save()};
- const so=d.querySelector('.oc');if(so)so.onchange=e=>{setO(i,+e.target.value);save()};
+ d.querySelector('.op').onclick=()=>{setO(i,Math.min(2,O(i)+1));drawSong();save()};d.querySelector('.om').onclick=()=>{setO(i,Math.max(-2,O(i)-1));drawSong();save()};
  const gr=$('g'+i);
  if(L.t=='d')gr.onclick=e=>{const c=e.target.closest('.c');if(!c)return;const s=+c.dataset.s,p=+c.dataset.p,k=L.notes.findIndex(n=>n.s==s&&n.p==p);if(k>=0)L.notes.splice(k,1);else{L.notes.push({s,p,v:100,l:1});drum(p,100,ctx.currentTime)}drawLane(i);save()};
  else{gr.onmousedown=e=>{const c=e.target.closest('.c');if(!c||e.button)return;e.preventDefault();dStart(i,c)};
@@ -205,7 +206,7 @@ function drawSong(){const a=S.song,x=a[selS],sm=S.mode=='song';
  const ed=$('sedit');ed.style.display=x&&sm?'':'none';
  if(x&&sm)ed.innerHTML='<span class="hint">SECTION '+(selS+1)+' · KEY, MUTE, INSTRUMENTS and OCTAVE apply to this section</span><select id="spt">'+[...PL].map((c,p)=>'<option value="'+p+'"'+(p==x.p?' selected':'')+'>PATTERN '+c+'</option>').join('')+'</select><select id="srp">'+Array.from({length:16},(_,n)=>'<option value="'+(n+1)+'"'+(x.r==n+1?' selected':'')+'>'+(n+1)+(n?' BARS':' BAR')+'</option>').join('')+'</select><button id="sl">◀ MOVE</button><button id="sr2">MOVE ▶</button><button id="srm">REMOVE</button>';
  $('mode').textContent=sm?'MODE: PLAY SONG':'MODE: LOOP PATTERN';$('mode').classList.toggle('on',sm);
- $('key').value=K();document.querySelectorAll('.lane').forEach((d,i)=>{d.querySelector('.mu').classList.toggle('on',!!M(i));const si=d.querySelector('.in');if(si)si.value=I(i);const so=d.querySelector('.oc');if(so)so.value=O(i);const g=$('g'+i);if(g)g.style.opacity=M(i)?.4:1})}
+ $('key').value=K();document.querySelectorAll('.lane').forEach((d,i)=>{d.querySelector('.mu').classList.toggle('on',!!M(i));const si=d.querySelector('.in');if(si)si.value=I(i);const ov=d.querySelector('.ov');if(ov)ov.textContent='OCT '+(O(i)>0?'+':'')+O(i);const g=$('g'+i);if(g)g.style.opacity=M(i)?.4:1})}
 $('pats').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id=='dup'){const n=(cur+1)%8;S.pats[n]=JSON.parse(JSON.stringify(S.pats[cur]));setPat(n);save()}else setPat(+b.dataset.p)};
 $('song').onclick=e=>{const b=e.target.closest('.chip');if(!b||playing)return;selS=+b.dataset.i;S.mode='song';setPat(S.song[selS].p);drawSong()};
 $('sadd').onclick=()=>{S.song.push({p:cur,r:+$('sr').value,key:K(),ins:S.lanes.map((_,i)=>I(i)),oct:S.lanes.map((_,i)=>O(i)),mute:S.lanes.map((_,i)=>!!M(i))});selS=S.song.length-1;drawSong();save()};
