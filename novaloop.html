@@ -171,7 +171,7 @@ function build(){const root=$('lanes');root.innerHTML='';S.lanes.forEach((L,i)=>
  d.querySelector('.mu').onclick=()=>{setM(i,!M(i));drawSong();save()};
  d.querySelector('.cl').onclick=()=>{undo.push({i,p:cur,n:JSON.stringify(L.notes)});L.notes=[];drawLane(i);save()};
  const si=d.querySelector('.in');if(si)si.onchange=e=>{const x=sec();if(x){x.ins=x.ins||[];x.ins[i]=e.target.value}else L.instr=e.target.value;loadInstr(i);save()};
- d.querySelector('.op').onclick=()=>{setO(i,Math.min(2,O(i)+1));drawSong();save()};d.querySelector('.om').onclick=()=>{setO(i,Math.max(-2,O(i)-1));drawSong();save()};
+ const op=d.querySelector('.op');if(op){op.onclick=()=>{setO(i,Math.min(2,O(i)+1));drawSong();save()};d.querySelector('.om').onclick=()=>{setO(i,Math.max(-2,O(i)-1));drawSong();save()}}
  const gr=$('g'+i);
  if(L.t=='d')gr.onclick=e=>{const c=e.target.closest('.c');if(!c)return;const s=+c.dataset.s,p=+c.dataset.p,k=L.notes.findIndex(n=>n.s==s&&n.p==p);if(k>=0)L.notes.splice(k,1);else{L.notes.push({s,p,v:100,l:1});drum(p,100,ctx.currentTime)}drawLane(i);save()};
  else{gr.onmousedown=e=>{const c=e.target.closest('.c');if(!c||e.button)return;e.preventDefault();dStart(i,c)};
