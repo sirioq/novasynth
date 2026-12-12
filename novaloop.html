@@ -81,6 +81,7 @@ const SC={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
 const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const BASSL=[['osc:sawtooth','SAW SYNTH'],['osc:square','SQUARE SYNTH'],['acoustic_bass','ACOUSTIC BASS'],['electric_bass_finger','FINGER BASS'],['synth_bass_1','SYNTH BASS'],['slap_bass_1','SLAP BASS']];
 const KEYL=[['osc:triangle','SOFT SYNTH'],['osc:sawtooth','SAW SYNTH'],['osc:square','SQUARE SYNTH'],['electric_piano_1','E-PIANO'],['acoustic_grand_piano','PIANO'],['pad_2_warm','WARM PAD'],['string_ensemble_1','STRINGS'],['acoustic_guitar_nylon','NYLON GUITAR'],['choir_aahs','CHOIR'],['vibraphone','VIBES'],['marimba','MARIMBA'],['flute','FLUTE'],['music_box','MUSIC BOX']];
+const SFG=2.5,INB={flute:1.8,vibraphone:1.3,marimba:1.3,music_box:1.5,choir_aahs:1.4,pad_2_warm:1.3,string_ensemble_1:1.3,acoustic_guitar_nylon:1.3},MD={flute:.5,pad_2_warm:.7,string_ensemble_1:.6,choir_aahs:.6}; // SFG = soundfont level boost; INB = per-instrument boost; MD = minimum note length (s)
 const lane=(n,t,c,base,instr,len,list)=>({n,t,c,base,instr,len,list,vol:.8,mute:false});
 let S={bpm:100,swing:0,key:0,scale:'major',kit:35,mode:'pat',song:[],pats:Array.from({length:8},()=>[[],[],[],[]]),lanes:[
  lane('DRUMS','d','var(--accent2)',0,'',1,[]),
@@ -91,30 +92,32 @@ let cur=0,selS=0;S.lanes.forEach((l,i)=>Object.defineProperty(l,'notes',{get:()=
 const sec=()=>S.mode=='song'?S.song[selS]:null,K=()=>{const x=sec();return x&&x.key!=null?x.key:S.key},M=i=>{const x=sec();return x?!!(x.mute&&x.mute[i]):S.lanes[i].mute},setM=(i,v)=>{const x=sec();if(x){x.mute=x.mute||[];x.mute[i]=v}else S.lanes[i].mute=v};
 try{const h=location.hash.slice(1);if(h){const x=JSON.parse(decodeURIComponent(escape(atob(h))));x.lanes.forEach((l,i)=>Object.assign(S.lanes[i],l));delete x.lanes;Object.assign(S,x)}}catch(e){}
 
-let ctx,bus=[],buf={},sf=[],sch=[],playing=false,rec=false,tick=0,nextT=0,countIn=0,timer,arm=0,undo=[],pre=null,lastPh=-1,saveT,bar=0,sIdx=0,sRep=0;
+let ctx,bus=[],buf={},sf=[],SFC={},held={},sch=[],playing=false,rec=false,tick=0,nextT=0,countIn=0,timer,arm=0,undo=[],pre=null,lastPh=-1,saveT,bar=0,sIdx=0,sRep=0;
 const $=id=>document.getElementById(id);
+const I=i=>{const x=sec(),v=x&&x.ins&&x.ins[i];return v||S.lanes[i].instr};
 const toMidi=(L,d)=>L.base+K()+12*Math.floor(d/7)+SC[S.scale][d%7];
 function degree(n){const pc=((n-K())%12+12)%12,c=SC[S.scale].concat(12);let b=0;c.forEach((x,i)=>{if(Math.abs(pc-x)<Math.abs(pc-c[b]))b=i});return b}
 
 // ---- audio
 function drum(n,v,t){const b=buf[n];if(!b)return;const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;g.gain.value=v/127*(DG[n]||.5)*(KG[S.kit]||1);s.connect(g);g.connect(bus[0]);s.start(t)}
-function voice(i,m,v,t,d){const L=S.lanes[i];
- if(L.instr.startsWith('osc:')){const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();o.type=L.instr.slice(4);o.frequency.value=440*2**((m-69)/12);f.type='lowpass';f.frequency.value=3500;
+function voice(i,m,v,t,d){const q=I(i);
+ if(q.startsWith('osc:')){const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();o.type=q.slice(4);o.frequency.value=440*2**((m-69)/12);f.type='lowpass';f.frequency.value=3500;
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v/127*.3,t+.01);g.gain.setTargetAtTime(0,t+d,.07);o.connect(f);f.connect(g);g.connect(bus[i]);o.start(t);o.stop(t+d+.5)}
- else if(sf[i])sf[i].play(m,t,{gain:v/127,duration:d})}
+ else{const f=SFC[i+q];if(f&&f.play)f.play(m,t,{gain:v/127*SFG*(INB[q]||1),duration:Math.max(d,MD[q]||0)})}}
 function click(t,a){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=a?1500:1000;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.06)}
 function pump(){const sd=60/S.bpm/4;
  while(nextT<ctx.currentTime+.12){const st=tick%STEPS,t=nextT+(st%2?S.swing*.33*sd:0);
   sch.push({st,t});if(sch.length>40)sch.shift();
   if(countIn>0){if(st%4==0)click(t,st==0);countIn--}
   else{if(st==0){nextBar();if(rec)pre=JSON.stringify(S.lanes[arm].notes)}
-   S.lanes.forEach((L,i)=>{if(M(i))return;L.notes.forEach(n=>{if(n.s!=st)return;L.t=='d'?drum(n.p,n.v,t):voice(i,toMidi(L,n.p),n.v,t,L.len*sd*.95)})})}
+   S.lanes.forEach((L,i)=>{if(M(i))return;L.notes.forEach(n=>{if(n.s!=st)return;L.t=='d'?drum(n.p,n.v,t):voice(i,toMidi(L,n.p),n.v,t,(L.len||n.l||1)*sd*.95)})})}
   tick++;nextT+=sd}}
 async function loadKit(){const k=S.kit;buf={};drawAll();setSt('LOADING KIT…');
  await Promise.all(DR.map(async r=>{try{const res=await fetch(BASE+k+'/'+r[0]+'.wav');if(!res.ok)return;const b=await ctx.decodeAudioData(await res.arrayBuffer());if(k==S.kit)buf[r[0]]=b}catch(e){}}));
  if(k==S.kit){drawAll();setSt('READY')}}
-function loadInstr(i){const L=S.lanes[i];sf[i]=null;if(L.instr.startsWith('osc:'))return;const name=L.instr;setSt('LOADING '+L.n+'…');
- Soundfont.instrument(ctx,name,{soundfont:'MusyngKite',destination:bus[i]}).then(x=>{if(L.instr==name){sf[i]=x;setSt('READY')}}).catch(()=>setSt('COULD NOT LOAD '+name.toUpperCase()))}
+function ld(i,name){if(!name||name.startsWith('osc:')||SFC[i+name])return;SFC[i+name]=1;setSt('LOADING '+name.toUpperCase().replace(/_/g,' ')+'…');
+ Soundfont.instrument(ctx,name,{soundfont:'MusyngKite',destination:bus[i]}).then(x=>{SFC[i+name]=x;setSt('READY')}).catch(()=>{delete SFC[i+name];setSt('COULD NOT LOAD '+name.toUpperCase())})}
+function loadInstr(i){ld(i,I(i));S.song.forEach(x=>x.ins&&ld(i,x.ins[i]))}
 function setSt(t){$('st').textContent=t}
 
 // ---- transport / record
@@ -127,9 +130,10 @@ function onNote(n,v){if(!ctx)return;live(n,v);if(!rec||!playing||countIn>0||!sch
  const L=S.lanes[arm],t=ctx.currentTime;let b=sch[0];sch.forEach(e=>{if(Math.abs(e.t-t)<Math.abs(b.t-t))b=e});
  const p=L.t=='d'?DKEY[n%12]:degree(n);if(p==null)return;
  if(pre){undo.push({i:arm,p:cur,n:pre});if(undo.length>30)undo.shift();pre=null}
- L.notes=L.notes.filter(x=>!(x.s==b.st&&x.p==p));L.notes.push({s:b.st,p,v});drawLane(arm);save()}
+ L.notes=L.notes.filter(x=>!(x.s==b.st&&x.p==p));const o={s:b.st,p,v,l:1};L.notes.push(o);held[n]={o,t:ctx.currentTime};drawLane(arm);save()}
 
 // ---- UI
+function onOff(n){const h=held[n];if(!h)return;delete held[n];h.o.l=Math.max(1,Math.min(16,Math.round((ctx.currentTime-h.t)/(60/S.bpm/4))));save()}
 function rows(i){const L=S.lanes[i];if(L.t=='d')return DR.filter(r=>buf[r[0]]).map(r=>[r[0],r[1]]);
  const a=[];for(let d=7;d>=0;d--)a.push([d,NN[(K()+SC[S.scale][d%7])%12],d%7==0]);return a}
 function drawLane(i){const L=S.lanes[i],g=$('g'+i);let h='';
@@ -138,14 +142,14 @@ function drawLane(i){const L=S.lanes[i],g=$('g'+i);let h='';
 function drawAll(){S.lanes.forEach((_,i)=>$('g'+i)&&drawLane(i))}
 function build(){const root=$('lanes');root.innerHTML='';S.lanes.forEach((L,i)=>{const d=document.createElement('div');d.className='panel lane';d.style.setProperty('--c',L.c);
  d.innerHTML='<div class="lh"><button class="nm">'+L.n+'</button>'+
-  (L.t=='d'?'<span class="hint">keys: C kick · D snare · E clap · F hat · G open · A tom · B crash</span>':'<select class="in">'+L.list.map(x=>'<option value="'+x[0]+'"'+(x[0]==L.instr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><select class="ln" title="note length">'+[1,2,4].map(x=>'<option value="'+x+'"'+(x==L.len?' selected':'')+'>LEN '+x+'</option>').join('')+'</select>')+
+  (L.t=='d'?'<span class="hint">keys: C kick · D snare · E clap · F hat · G open · A tom · B crash</span>':'<select class="in">'+L.list.map(x=>'<option value="'+x[0]+'"'+(x[0]==L.instr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><select class="ln" title="note length">'+[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[6,'6'],[8,'8'],[16,'16'],[0,'HELD']].map(x=>'<option value="'+x[0]+'"'+(x[0]==L.len?' selected':'')+'>LEN '+x[1]+'</option>').join('')+'</select>')+
   '<input type="range" class="vol" min="0" max="1" step=".01" value="'+L.vol+'" title="volume"><button class="mu'+(M(i)?' on':'')+'">MUTE</button><button class="cl">CLEAR</button></div><div class="g" id="g'+i+'"></div>';
  root.appendChild(d);
  d.querySelector('.nm').onclick=()=>{arm=i;ui()};
  d.querySelector('.vol').oninput=e=>{L.vol=+e.target.value;bus[i]&&(bus[i].gain.value=L.vol);save()};
  d.querySelector('.mu').onclick=()=>{setM(i,!M(i));drawSong();save()};
  d.querySelector('.cl').onclick=()=>{undo.push({i,p:cur,n:JSON.stringify(L.notes)});L.notes=[];drawLane(i);save()};
- const si=d.querySelector('.in');if(si)si.onchange=e=>{L.instr=e.target.value;loadInstr(i);save()};
+ const si=d.querySelector('.in');if(si)si.onchange=e=>{const x=sec();if(x){x.ins=x.ins||[];x.ins[i]=e.target.value}else L.instr=e.target.value;loadInstr(i);save()};
  const sl=d.querySelector('.ln');if(sl)sl.onchange=e=>{L.len=+e.target.value;save()};
  $('g'+i).onclick=e=>{const c=e.target.closest('.c');if(!c)return;const s=+c.dataset.s,p=+c.dataset.p,k=L.notes.findIndex(n=>n.s==s&&n.p==p);
   if(k>=0)L.notes.splice(k,1);else{L.notes.push({s,p,v:100});if(L.t=='d')drum(p,100,ctx.currentTime);else voice(i,toMidi(L,p),100,ctx.currentTime,.4)}
@@ -175,12 +179,12 @@ function drawPats(){$('pats').innerHTML=[...PL].map((c,p)=>'<button class="pb'+(
 function drawSong(){const a=S.song,x=a[selS],sm=S.mode=='song';
  $('song').innerHTML=a.length?a.map((y,i)=>'<button class="chip'+(sm&&i==selS?' sel':'')+(playing&&sm&&i==sIdx?' now':'')+'" data-i="'+i+'">'+(i+1)+': '+PL[y.p]+' ×'+y.r+'</button>').join(''):'<span class="hint">song is empty</span>';
  const ed=$('sedit');ed.style.display=x&&sm?'':'none';
- if(x&&sm)ed.innerHTML='<span class="hint">SECTION '+(selS+1)+' · KEY and MUTE apply to this section</span><select id="spt">'+[...PL].map((c,p)=>'<option value="'+p+'"'+(p==x.p?' selected':'')+'>PATTERN '+c+'</option>').join('')+'</select><select id="srp">'+Array.from({length:16},(_,n)=>'<option value="'+(n+1)+'"'+(x.r==n+1?' selected':'')+'>'+(n+1)+(n?' BARS':' BAR')+'</option>').join('')+'</select><button id="sl">◀ MOVE</button><button id="sr2">MOVE ▶</button><button id="srm">REMOVE</button>';
+ if(x&&sm)ed.innerHTML='<span class="hint">SECTION '+(selS+1)+' · KEY, MUTE and INSTRUMENTS apply to this section</span><select id="spt">'+[...PL].map((c,p)=>'<option value="'+p+'"'+(p==x.p?' selected':'')+'>PATTERN '+c+'</option>').join('')+'</select><select id="srp">'+Array.from({length:16},(_,n)=>'<option value="'+(n+1)+'"'+(x.r==n+1?' selected':'')+'>'+(n+1)+(n?' BARS':' BAR')+'</option>').join('')+'</select><button id="sl">◀ MOVE</button><button id="sr2">MOVE ▶</button><button id="srm">REMOVE</button>';
  $('mode').textContent=sm?'MODE: PLAY SONG':'MODE: LOOP PATTERN';$('mode').classList.toggle('on',sm);
- $('key').value=K();document.querySelectorAll('.lane').forEach((d,i)=>{d.querySelector('.mu').classList.toggle('on',!!M(i));const g=$('g'+i);if(g)g.style.opacity=M(i)?.4:1})}
+ $('key').value=K();document.querySelectorAll('.lane').forEach((d,i)=>{d.querySelector('.mu').classList.toggle('on',!!M(i));const si=d.querySelector('.in');if(si)si.value=I(i);const g=$('g'+i);if(g)g.style.opacity=M(i)?.4:1})}
 $('pats').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id=='dup'){const n=(cur+1)%8;S.pats[n]=JSON.parse(JSON.stringify(S.pats[cur]));setPat(n);save()}else setPat(+b.dataset.p)};
 $('song').onclick=e=>{const b=e.target.closest('.chip');if(!b||playing)return;selS=+b.dataset.i;S.mode='song';setPat(S.song[selS].p);drawSong()};
-$('sadd').onclick=()=>{S.song.push({p:cur,r:+$('sr').value,key:K(),mute:S.lanes.map((_,i)=>!!M(i))});selS=S.song.length-1;drawSong();save()};
+$('sadd').onclick=()=>{S.song.push({p:cur,r:+$('sr').value,key:K(),ins:S.lanes.map((_,i)=>I(i)),mute:S.lanes.map((_,i)=>!!M(i))});selS=S.song.length-1;drawSong();save()};
 $('sclr').onclick=()=>{S.song=[];selS=0;drawSong();save()};
 $('mode').onclick=()=>{S.mode=S.mode=='song'?'pat':'song';selS=Math.min(selS,Math.max(0,S.song.length-1));if(S.mode=='song'&&S.song[selS])cur=S.song[selS].p;drawAll();drawSong();save()};
 $('sedit').onchange=e=>{const x=S.song[selS];if(!x)return;if(e.target.id=='spt'){x.p=+e.target.value;setPat(x.p)}else x.r=+e.target.value;drawSong();save()};
@@ -201,10 +205,10 @@ $('fi').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>loa
 applyAll();slots();frame();
 
 $('go').onclick=async()=>{$('start').style.display='none';
- ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();const m=ctx.createGain();m.gain.value=.8;m.connect(ctx.destination);
+ ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();const m=ctx.createGain(),cp=ctx.createDynamicsCompressor();m.gain.value=.8;m.connect(cp);cp.connect(ctx.destination);
  S.lanes.forEach((L,i)=>{bus[i]=ctx.createGain();bus[i].gain.value=L.vol;bus[i].connect(m)});
  $('la').classList.add('on');loadKit();S.lanes.forEach((_,i)=>i&&loadInstr(i));
- if(navigator.requestMIDIAccess)navigator.requestMIDIAccess().then(a=>{const hook=()=>{const n=[];a.inputs.forEach(i=>{i.onmidimessage=e=>{const[s,d1,d2]=e.data;if((s&240)==144&&d2)onNote(d1,d2)};n.push(i.name)});$('lm').classList.toggle('on',n.length>0);if(n.length)setSt('MIDI: '+n.join(', '))};hook();a.onstatechange=hook}).catch(()=>setSt('MIDI BLOCKED · GRID STILL WORKS'));
+ if(navigator.requestMIDIAccess)navigator.requestMIDIAccess().then(a=>{const hook=()=>{const n=[];a.inputs.forEach(i=>{i.onmidimessage=e=>{const[s,d1,d2]=e.data;if((s&240)==144&&d2)onNote(d1,d2);else if((s&240)==128||(s&240)==144)onOff(d1)};n.push(i.name)});$('lm').classList.toggle('on',n.length>0);if(n.length)setSt('MIDI: '+n.join(', '))};hook();a.onstatechange=hook}).catch(()=>setSt('MIDI BLOCKED · GRID STILL WORKS'));
  else setSt('NO WEB MIDI IN THIS BROWSER · USE CHROME')};
 </script>
 <script data-goatcounter="https://sirioq.goatcounter.com/count"
