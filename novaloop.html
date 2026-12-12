@@ -43,6 +43,10 @@ input[type=range]{accent-color:var(--accent);width:110px}
 .c.in{background:color-mix(in srgb,var(--c) 30%,var(--knob))}.c.on{background:var(--c);box-shadow:0 0 6px var(--c)}
 .c.on.ph{background:#fff}
 .dim{opacity:.4}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pb{min-width:34px;padding:7px 8px}.pb.has{border-color:var(--dim)}.pb.cur{border-color:var(--accent);color:var(--accent);box-shadow:0 0 8px rgba(0,255,231,.3)}
+.chip{border-color:var(--accent3);color:var(--accent3)}.chip.now{background:var(--accent3);color:#000}
+input[type=text]{font:inherit;font-size:.7rem;color:var(--text);background:var(--knob);border:1px solid var(--border);border-radius:5px;padding:7px 10px;width:140px}
 @media(max-width:520px){.g{grid-template-columns:30px repeat(16,1fr);gap:1px}.c{height:20px}input[type=range]{width:80px}}
 </style></head><body>
 <div id="start"><div class="logo">NOVA<span>·</span>LOOP</div><button id="go">TAP TO START</button><p>connect keyboard before tapping</p></div>
@@ -60,7 +64,10 @@ input[type=range]{accent-color:var(--accent);width:110px}
  <label class="f">DRUM KIT<select id="kit"></select></label>
  <button id="share" style="margin-left:auto">COPY LINK</button>
 </div>
+<div class="panel"><div class="row" id="pats"></div></div>
+<div class="panel row"><button id="mode"></button><span id="song" class="row"></span><select id="sr"><option>1</option><option>2</option><option>4</option><option>8</option></select><button id="sadd">ADD PATTERN TO SONG</button><button id="sclr">CLEAR SONG</button></div>
 <div id="lanes"></div>
+<div class="panel row"><input type="text" id="lname" placeholder="loop name"><button id="saveb">SAVE</button><select id="slots"></select><button id="loadb">LOAD</button><button id="delb">DELETE</button><button id="dl">DOWNLOAD FILE</button><button id="up">LOAD FILE</button><input type="file" id="fi" accept=".json" hidden></div>
 </div>
 <script>
 const STEPS=16,BASE='https://raw.githubusercontent.com/sirioq/novasynth/main/samples/';
@@ -73,15 +80,16 @@ const SC={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
 const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const BASSL=[['osc:sawtooth','SAW SYNTH'],['osc:square','SQUARE SYNTH'],['acoustic_bass','ACOUSTIC BASS'],['electric_bass_finger','FINGER BASS'],['synth_bass_1','SYNTH BASS'],['slap_bass_1','SLAP BASS']];
 const KEYL=[['osc:triangle','SOFT SYNTH'],['osc:sawtooth','SAW SYNTH'],['osc:square','SQUARE SYNTH'],['electric_piano_1','E-PIANO'],['acoustic_grand_piano','PIANO'],['pad_2_warm','WARM PAD'],['string_ensemble_1','STRINGS'],['acoustic_guitar_nylon','NYLON GUITAR'],['choir_aahs','CHOIR'],['vibraphone','VIBES'],['marimba','MARIMBA'],['flute','FLUTE'],['music_box','MUSIC BOX']];
-const lane=(n,t,c,base,instr,len,list)=>({n,t,c,base,instr,len,list,vol:.8,mute:false,notes:[]});
-let S={bpm:100,swing:0,key:0,scale:'major',kit:35,lanes:[
+const lane=(n,t,c,base,instr,len,list)=>({n,t,c,base,instr,len,list,vol:.8,mute:false});
+let S={bpm:100,swing:0,key:0,scale:'major',kit:35,mode:'pat',song:[],pats:Array.from({length:8},()=>[[],[],[],[]]),lanes:[
  lane('DRUMS','d','var(--accent2)',0,'',1,[]),
  lane('BASS','m','var(--accent3)',36,'osc:sawtooth',1,BASSL),
  lane('CHORDS','m','var(--accent)',48,'electric_piano_1',2,KEYL),
  lane('MELODY','m','#7cff6b',60,'osc:square',1,KEYL)]};
+let cur=0;S.lanes.forEach((l,i)=>Object.defineProperty(l,'notes',{get:()=>S.pats[cur][i],set:v=>{S.pats[cur][i]=v}}));
 try{const h=location.hash.slice(1);if(h){const x=JSON.parse(decodeURIComponent(escape(atob(h))));x.lanes.forEach((l,i)=>Object.assign(S.lanes[i],l));delete x.lanes;Object.assign(S,x)}}catch(e){}
 
-let ctx,bus=[],buf={},sf=[],sch=[],playing=false,rec=false,tick=0,nextT=0,countIn=0,timer,arm=0,undo=[],pre=null,lastPh=-1,saveT;
+let ctx,bus=[],buf={},sf=[],sch=[],playing=false,rec=false,tick=0,nextT=0,countIn=0,timer,arm=0,undo=[],pre=null,lastPh=-1,saveT,bar=0,sIdx=0,sRep=0;
 const $=id=>document.getElementById(id);
 const toMidi=(L,d)=>L.base+S.key+12*Math.floor(d/7)+SC[S.scale][d%7];
 function degree(n){const pc=((n-S.key)%12+12)%12,c=SC[S.scale].concat(12);let b=0;c.forEach((x,i)=>{if(Math.abs(pc-x)<Math.abs(pc-c[b]))b=i});return b}
@@ -97,7 +105,7 @@ function pump(){const sd=60/S.bpm/4;
  while(nextT<ctx.currentTime+.12){const st=tick%STEPS,t=nextT+(st%2?S.swing*.33*sd:0);
   sch.push({st,t});if(sch.length>40)sch.shift();
   if(countIn>0){if(st%4==0)click(t,st==0);countIn--}
-  else{if(st==0&&rec)pre=JSON.stringify(S.lanes[arm].notes);
+  else{if(st==0){nextBar();if(rec)pre=JSON.stringify(S.lanes[arm].notes)}
    S.lanes.forEach((L,i)=>{if(L.mute)return;L.notes.forEach(n=>{if(n.s!=st)return;L.t=='d'?drum(n.p,n.v,t):voice(i,toMidi(L,n.p),n.v,t,L.len*sd*.95)})})}
   tick++;nextT+=sd}}
 async function loadKit(){const k=S.kit;buf={};drawAll();setSt('LOADING KIT…');
@@ -108,15 +116,15 @@ function loadInstr(i){const L=S.lanes[i];sf[i]=null;if(L.instr.startsWith('osc:'
 function setSt(t){$('st').textContent=t}
 
 // ---- transport / record
-function play(count){if(playing)return;ctx.resume();playing=true;tick=0;sch=[];nextT=ctx.currentTime+.06;countIn=count?STEPS:0;timer=setInterval(pump,25);ui()}
+function play(count){if(playing)return;ctx.resume();playing=true;tick=0;bar=0;sch=[];nextT=ctx.currentTime+.06;countIn=count?STEPS:0;timer=setInterval(pump,25);ui()}
 function stop(){playing=false;rec=false;clearInterval(timer);lastPh=-1;document.querySelectorAll('.ph').forEach(e=>e.classList.remove('ph'));ui()}
-function ui(){$('play').textContent=playing?'■ STOP':'▶ PLAY';$('play').classList.toggle('on',playing);$('rec').classList.toggle('on',rec);$('rec').textContent=rec&&countIn>0?'● COUNT-IN':'● REC';
+function ui(){drawSong();$('play').textContent=playing?'■ STOP':'▶ PLAY';$('play').classList.toggle('on',playing);$('rec').classList.toggle('on',rec);$('rec').textContent=rec&&countIn>0?'● COUNT-IN':'● REC';
  document.querySelectorAll('.lane').forEach((e,i)=>e.classList.toggle('armed',i==arm))}
 function live(n,v){const L=S.lanes[arm];if(L.t=='d'){const p=DKEY[n%12];if(p)drum(p,v,ctx.currentTime)}else voice(arm,n,v,ctx.currentTime,.5)}
 function onNote(n,v){if(!ctx)return;live(n,v);if(!rec||!playing||countIn>0||!sch.length)return;
  const L=S.lanes[arm],t=ctx.currentTime;let b=sch[0];sch.forEach(e=>{if(Math.abs(e.t-t)<Math.abs(b.t-t))b=e});
  const p=L.t=='d'?DKEY[n%12]:degree(n);if(p==null)return;
- if(pre){undo.push({i:arm,n:pre});if(undo.length>30)undo.shift();pre=null}
+ if(pre){undo.push({i:arm,p:cur,n:pre});if(undo.length>30)undo.shift();pre=null}
  L.notes=L.notes.filter(x=>!(x.s==b.st&&x.p==p));L.notes.push({s:b.st,p,v});drawLane(arm);save()}
 
 // ---- UI
@@ -126,7 +134,7 @@ function drawLane(i){const L=S.lanes[i],g=$('g'+i);let h='';
  rows(i).forEach(r=>{h+='<div class="rl">'+r[1]+'</div>';for(let s=0;s<STEPS;s++){const on=L.notes.some(n=>n.s==s&&n.p==r[0]);h+='<div class="c'+(s%4==0?' b':'')+(on?' on':'')+(r[2]?' in':'')+'" data-s="'+s+'" data-p="'+r[0]+'"></div>'}});
  g.innerHTML=h;g.style.opacity=L.mute?.4:1}
 function drawAll(){S.lanes.forEach((_,i)=>$('g'+i)&&drawLane(i))}
-function build(){const root=$('lanes');S.lanes.forEach((L,i)=>{const d=document.createElement('div');d.className='panel lane';d.style.setProperty('--c',L.c);
+function build(){const root=$('lanes');root.innerHTML='';S.lanes.forEach((L,i)=>{const d=document.createElement('div');d.className='panel lane';d.style.setProperty('--c',L.c);
  d.innerHTML='<div class="lh"><button class="nm">'+L.n+'</button>'+
   (L.t=='d'?'<span class="hint">keys: C kick · D snare · E clap · F hat · G open · A tom · B crash</span>':'<select class="in">'+L.list.map(x=>'<option value="'+x[0]+'"'+(x[0]==L.instr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><select class="ln" title="note length">'+[1,2,4].map(x=>'<option value="'+x+'"'+(x==L.len?' selected':'')+'>LEN '+x+'</option>').join('')+'</select>')+
   '<input type="range" class="vol" min="0" max="1" step=".01" value="'+L.vol+'" title="volume"><button class="mu'+(L.mute?' on':'')+'">MUTE</button><button class="cl">CLEAR</button></div><div class="g" id="g'+i+'"></div>';
@@ -134,13 +142,13 @@ function build(){const root=$('lanes');S.lanes.forEach((L,i)=>{const d=document.
  d.querySelector('.nm').onclick=()=>{arm=i;ui()};
  d.querySelector('.vol').oninput=e=>{L.vol=+e.target.value;bus[i]&&(bus[i].gain.value=L.vol);save()};
  d.querySelector('.mu').onclick=e=>{L.mute=!L.mute;e.target.classList.toggle('on',L.mute);$('g'+i).style.opacity=L.mute?.4:1;save()};
- d.querySelector('.cl').onclick=()=>{undo.push({i,n:JSON.stringify(L.notes)});L.notes=[];drawLane(i);save()};
+ d.querySelector('.cl').onclick=()=>{undo.push({i,p:cur,n:JSON.stringify(L.notes)});L.notes=[];drawLane(i);save()};
  const si=d.querySelector('.in');if(si)si.onchange=e=>{L.instr=e.target.value;loadInstr(i);save()};
  const sl=d.querySelector('.ln');if(sl)sl.onchange=e=>{L.len=+e.target.value;save()};
  $('g'+i).onclick=e=>{const c=e.target.closest('.c');if(!c)return;const s=+c.dataset.s,p=+c.dataset.p,k=L.notes.findIndex(n=>n.s==s&&n.p==p);
   if(k>=0)L.notes.splice(k,1);else{L.notes.push({s,p,v:100});if(L.t=='d')drum(p,100,ctx.currentTime);else voice(i,toMidi(L,p),100,ctx.currentTime,.4)}
   c.classList.toggle('on',k<0);save()}})}
-function save(){clearTimeout(saveT);saveT=setTimeout(()=>history.replaceState(null,'','#'+btoa(unescape(encodeURIComponent(JSON.stringify(S))))),300)}
+function save(){drawPats();clearTimeout(saveT);saveT=setTimeout(()=>history.replaceState(null,'','#'+btoa(unescape(encodeURIComponent(JSON.stringify(S))))),300)}
 function frame(){if(playing&&sch.length){const n=ctx.currentTime;let e=null;sch.forEach(x=>{if(x.t<=n)e=x});
   if(e&&e.st!=lastPh){lastPh=e.st;document.querySelectorAll('.ph').forEach(x=>x.classList.remove('ph'));document.querySelectorAll('.c[data-s="'+e.st+'"]').forEach(x=>x.classList.add('ph'));if(countIn==0&&$('rec').textContent!='● REC')ui()}}
  requestAnimationFrame(frame)}
@@ -154,10 +162,33 @@ $('scale').onchange=e=>{S.scale=e.target.value;drawAll();save()};
 $('kit').onchange=e=>{S.kit=+e.target.value;loadKit();save()};
 $('play').onclick=()=>playing?stop():play(false);
 $('rec').onclick=()=>{if(rec){rec=false;ui();return}rec=true;playing?ui():play(true)};
-$('undo').onclick=()=>{const u=undo.pop();if(u){S.lanes[u.i].notes=JSON.parse(u.n);drawLane(u.i);save()}};
+$('undo').onclick=()=>{const u=undo.pop();if(u){S.pats[u.p][u.i]=JSON.parse(u.n);if(u.p==cur)drawLane(u.i);save()}};
 $('share').onclick=async()=>{clearTimeout(saveT);history.replaceState(null,'','#'+btoa(unescape(encodeURIComponent(JSON.stringify(S)))));try{await navigator.clipboard.writeText(location.href);$('share').textContent='COPIED'}catch(e){$('share').textContent='COPY FROM ADDRESS BAR'}setTimeout(()=>$('share').textContent='COPY LINK',1800)};
 addEventListener('keydown',e=>{if(e.code=='Space'&&!/SELECT|INPUT|BUTTON/.test(e.target.tagName)&&ctx){e.preventDefault();playing?stop():play(false)}});
-build();drawAll();ui();frame();
+// ---- patterns / song
+const PL='ABCDEFGH',KEYP='novaloop:';
+function setPat(p){cur=p;drawAll();drawPats()}
+function nextBar(){if(S.mode=='song'&&S.song.length){if(sIdx>=S.song.length)sIdx=0;if(bar==0){sIdx=0;sRep=0}else if(++sRep>=S.song[sIdx].r){sIdx=(sIdx+1)%S.song.length;sRep=0}setPat(S.song[sIdx].p);drawSong()}bar++}
+function drawPats(){$('pats').innerHTML=[...PL].map((c,p)=>'<button class="pb'+(p==cur?' cur':'')+(S.pats[p].some(a=>a.length)?' has':'')+'" data-p="'+p+'" title="edit pattern '+c+'">'+c+'</button>').join('')+'<button id="dup" title="copy this pattern into the next one">DUPLICATE →</button>'}
+function drawSong(){$('song').innerHTML=S.song.length?S.song.map((x,i)=>'<button class="chip'+(playing&&S.mode=='song'&&i==sIdx?' now':'')+'" data-i="'+i+'" title="click to remove">'+PL[x.p]+' ×'+x.r+'</button>').join(''):'<span class="hint">song is empty</span>';$('mode').textContent=S.mode=='song'?'MODE: PLAY SONG':'MODE: LOOP PATTERN';$('mode').classList.toggle('on',S.mode=='song')}
+$('pats').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id=='dup'){const n=(cur+1)%8;S.pats[n]=JSON.parse(JSON.stringify(S.pats[cur]));setPat(n);save()}else setPat(+b.dataset.p)};
+$('song').onclick=e=>{const b=e.target.closest('.chip');if(b){S.song.splice(+b.dataset.i,1);drawSong();save()}};
+$('sadd').onclick=()=>{S.song.push({p:cur,r:+$('sr').value});drawSong();save()};
+$('sclr').onclick=()=>{S.song=[];drawSong();save()};
+$('mode').onclick=()=>{S.mode=S.mode=='song'?'pat':'song';drawSong();save()};
+// ---- save / load
+function applyAll(){$('key').value=S.key;$('scale').value=S.scale;$('kit').value=S.kit;$('bpm').value=S.bpm;$('bv').textContent=S.bpm;$('sw').value=S.swing;$('sv').textContent=Math.round(S.swing*100)+'%';
+ build();drawAll();ui();drawPats();if(ctx){S.lanes.forEach((L,i)=>{bus[i].gain.value=L.vol;i&&loadInstr(i)});loadKit()}save()}
+function loadState(x){stop();S.pats=x.pats||Array.from({length:8},()=>[[],[],[],[]]);S.song=x.song||[];S.mode=x.mode||'pat';cur=0;
+ ['bpm','swing','key','scale','kit'].forEach(k=>x[k]!=null&&(S[k]=x[k]));(x.lanes||[]).forEach((l,i)=>S.lanes[i]&&Object.assign(S.lanes[i],l));applyAll()}
+function slots(){const s=$('slots');s.innerHTML='';try{Object.keys(localStorage).filter(k=>k.startsWith(KEYP)).sort().forEach(k=>s.add(new Option(k.slice(KEYP.length),k)))}catch(e){}}
+$('saveb').onclick=()=>{const n=$('lname').value.trim();if(!n)return setSt('NAME YOUR LOOP FIRST');try{localStorage.setItem(KEYP+n,JSON.stringify(S));slots();$('slots').value=KEYP+n;setSt('SAVED '+n.toUpperCase())}catch(e){setSt('BROWSER STORAGE UNAVAILABLE · USE DOWNLOAD FILE')}};
+$('loadb').onclick=()=>{const k=$('slots').value;if(k)try{loadState(JSON.parse(localStorage.getItem(k)));$('lname').value=k.slice(KEYP.length)}catch(e){setSt('COULD NOT LOAD THAT LOOP')}};
+$('delb').onclick=()=>{const k=$('slots').value;if(k){try{localStorage.removeItem(k)}catch(e){}slots()}};
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download=($('lname').value.trim()||'nova-loop')+'.json';a.click()};
+$('up').onclick=()=>$('fi').click();
+$('fi').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>loadState(JSON.parse(t))).catch(()=>setSt('NOT A VALID LOOP FILE'));e.target.value=''};
+applyAll();slots();frame();
 
 $('go').onclick=async()=>{$('start').style.display='none';
  ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();const m=ctx.createGain();m.gain.value=.8;m.connect(ctx.destination);
@@ -165,4 +196,7 @@ $('go').onclick=async()=>{$('start').style.display='none';
  $('la').classList.add('on');loadKit();S.lanes.forEach((_,i)=>i&&loadInstr(i));
  if(navigator.requestMIDIAccess)navigator.requestMIDIAccess().then(a=>{const hook=()=>{const n=[];a.inputs.forEach(i=>{i.onmidimessage=e=>{const[s,d1,d2]=e.data;if((s&240)==144&&d2)onNote(d1,d2)};n.push(i.name)});$('lm').classList.toggle('on',n.length>0);if(n.length)setSt('MIDI: '+n.join(', '))};hook();a.onstatechange=hook}).catch(()=>setSt('MIDI BLOCKED · GRID STILL WORKS'));
  else setSt('NO WEB MIDI IN THIS BROWSER · USE CHROME')};
-</script></body></html>
+</script>
+<script data-goatcounter="https://sirioq.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+</body></html>
