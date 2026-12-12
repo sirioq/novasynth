@@ -8,14 +8,14 @@
 :root{--bg:#0a0a0f;--panel:#111118;--border:#1e1e2e;--accent:#00ffe7;--accent2:#ff2d78;--accent3:#ffe600;--text:#c8d6e5;--dim:#6b7a8d;--knob:#1a1a28}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);font-family:'Share Tech Mono',monospace;color:var(--text);min-height:100vh;padding:12px 8px 40px;display:flex;justify-content:center}
-body::before{content:'';position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(0,255,231,.03) 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(0,255,231,.02) 40px)}
+body::before{content:'';position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(0,255,231,.03) 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(0,255,231,.02) 40px)}
 .wrap{position:relative;width:100%;max-width:720px}
 .logo{font-family:Orbitron,sans-serif;font-weight:900;font-size:1.5rem;letter-spacing:.15em;color:var(--accent);text-shadow:0 0 18px var(--accent),0 0 40px rgba(0,255,231,.3)}
 .logo span{color:var(--accent2)}
 header{display:flex;justify-content:space-between;align-items:center;padding:8px 4px;border-bottom:1px solid var(--border);margin-bottom:10px}
 .leds{display:flex;gap:8px;align-items:center;font-size:.6rem;color:var(--dim)}
 .led{width:10px;height:10px;border-radius:50%;background:var(--dim)}.led.on{background:var(--accent);box-shadow:0 0 8px var(--accent)}
-#start{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center}
+#start{position:fixed;top:0;left:0;right:0;bottom:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center}
 #start p{font-size:.7rem;color:var(--dim)}
 button,select{font:inherit;color:var(--text);background:var(--knob);border:1px solid var(--border);border-radius:5px;padding:7px 10px;font-size:.7rem;cursor:pointer;letter-spacing:.08em}
 button:hover,select:hover{border-color:var(--dim)}
@@ -30,7 +30,7 @@ button.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 8px rgba
 input[type=range]{accent-color:var(--accent);width:110px}
 #st{font-size:.65rem;color:var(--dim);text-align:center;margin:-4px 0 10px;letter-spacing:.1em}
 .lane{--c:var(--accent);border-left:3px solid var(--c)}
-.lane.armed{box-shadow:0 0 14px color-mix(in srgb,var(--c) 35%,transparent);border-color:var(--c)}
+.lane.armed{box-shadow:0 0 10px var(--c);box-shadow:0 0 14px color-mix(in srgb,var(--c) 35%,transparent);border-color:var(--c)}
 .lh{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:8px}
 .nm{font-family:Orbitron;font-size:.7rem;letter-spacing:.2em;color:var(--c);min-width:84px;cursor:pointer;background:none;border:0;text-align:left;padding:6px 0}
 .nm::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;border:1px solid var(--c);margin-right:7px}
@@ -40,7 +40,7 @@ input[type=range]{accent-color:var(--accent);width:110px}
 .rl{font-size:.55rem;color:var(--dim);display:flex;align-items:center}
 .c{height:22px;background:var(--knob);border-radius:2px;cursor:pointer}
 .c.b{margin-left:2px}.c.ph{background:#2a2a3e}
-.c.in{background:color-mix(in srgb,var(--c) 30%,var(--knob))}.c.on{background:var(--c);box-shadow:0 0 6px var(--c)}
+.c.in{background:#262c3a;background:color-mix(in srgb,var(--c) 30%,var(--knob))}.c.on{background:var(--c);box-shadow:0 0 6px var(--c)}
 .c.on.ph{background:#fff}
 .dim{opacity:.4}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -75,7 +75,7 @@ const STEPS=16,BASE='https://raw.githubusercontent.com/sirioq/novasynth/main/sam
 const KITS=[[1,'ACOUSTIC'],[25,'ELECTRO'],[26,'DETROIT'],[33,'LATIN'],[35,'80s'],[49,'FUNK']];
 const KG={1:.8,25:.75,26:1.25,33:.9,35:1.1,49:.6};
 const DR=[[36,'KICK',1],[38,'SNARE',.85],[39,'CLAP',.85],[42,'HAT',.35],[46,'OPEN',.45],[47,'TOM',.8],[56,'COW',.6],[49,'CRASH',.5]];
-const DG=Object.fromEntries(DR.map(r=>[r[0],r[2]]));
+const DG={};DR.forEach(r=>{DG[r[0]]=r[2]});
 const DKEY={0:36,2:38,4:39,5:42,7:46,9:47,11:49}; // key pitch class -> drum
 const SC={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
 const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -99,6 +99,12 @@ const toMidi=(L,d)=>L.base+K()+12*Math.floor(d/7)+SC[S.scale][d%7];
 function degree(n){const pc=((n-K())%12+12)%12,c=SC[S.scale].concat(12);let b=0;c.forEach((x,i)=>{if(Math.abs(pc-x)<Math.abs(pc-c[b]))b=i});return b}
 
 // ---- audio
+// old-Safari support: callback-style decode, and silent audio so the iPad mute switch doesn't silence Web Audio
+const dec=ab=>new Promise((ok,no)=>{const r=ctx.decodeAudioData(ab,ok,no);if(r&&r.then)r.then(ok,no)});
+function unlockAudio(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+ try{const n=441,b=new DataView(new ArrayBuffer(44+n*2)),w=(o,t)=>{for(let i=0;i<t.length;i++)b.setUint8(o+i,t.charCodeAt(i))};w(0,'RIFF');b.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,44100,true);b.setUint32(28,88200,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,n*2,true);
+  const a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));a.loop=true;window._sil=a;const pr=a.play();if(pr&&pr.catch)pr.catch(()=>{})}catch(e){}}
+addEventListener('error',e=>setSt('ERROR: '+e.message));
 function drum(n,v,t){const b=buf[n];if(!b)return;const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;g.gain.value=v/127*(DG[n]||.5)*(KG[S.kit]||1);s.connect(g);g.connect(bus[0]);s.start(t)}
 function voice(i,m,v,t,d){const q=I(i);
  if(q.startsWith('osc:')){const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();o.type=q.slice(4);o.frequency.value=440*2**((m-69)/12);f.type='lowpass';f.frequency.value=3500;
@@ -113,7 +119,7 @@ function pump(){const sd=60/S.bpm/4;
    S.lanes.forEach((L,i)=>{if(M(i))return;L.notes.forEach(n=>{if(n.s!=st)return;L.t=='d'?drum(n.p,n.v,t):voice(i,toMidi(L,n.p),n.v,t,(L.len||n.l||1)*sd*.95)})})}
   tick++;nextT+=sd}}
 async function loadKit(){const k=S.kit;buf={};drawAll();setSt('LOADING KIT…');
- await Promise.all(DR.map(async r=>{try{const res=await fetch(BASE+k+'/'+r[0]+'.wav');if(!res.ok)return;const b=await ctx.decodeAudioData(await res.arrayBuffer());if(k==S.kit)buf[r[0]]=b}catch(e){}}));
+ await Promise.all(DR.map(async r=>{try{const res=await fetch(BASE+k+'/'+r[0]+'.wav');if(!res.ok)return;const b=await dec(await res.arrayBuffer());if(k==S.kit)buf[r[0]]=b}catch(e){}}));
  if(k==S.kit){drawAll();setSt('READY')}}
 function ld(i,name){if(!name||name.startsWith('osc:')||SFC[i+name])return;SFC[i+name]=1;setSt('LOADING '+name.toUpperCase().replace(/_/g,' ')+'…');
  Soundfont.instrument(ctx,name,{soundfont:'MusyngKite',destination:bus[i]}).then(x=>{SFC[i+name]=x;setSt('READY')}).catch(()=>{delete SFC[i+name];setSt('COULD NOT LOAD '+name.toUpperCase())})}
@@ -201,13 +207,13 @@ $('loadb').onclick=()=>{const k=$('slots').value;if(k)try{loadState(JSON.parse(l
 $('delb').onclick=()=>{const k=$('slots').value;if(k){try{localStorage.removeItem(k)}catch(e){}slots()}};
 $('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download=($('lname').value.trim()||'nova-loop')+'.json';a.click()};
 $('up').onclick=()=>$('fi').click();
-$('fi').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>loadState(JSON.parse(t))).catch(()=>setSt('NOT A VALID LOOP FILE'));e.target.value=''};
+$('fi').onchange=e=>{const f=e.target.files[0];if(!f)return;new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsText(f)}).then(t=>loadState(JSON.parse(t))).catch(()=>setSt('NOT A VALID LOOP FILE'));e.target.value=''};
 applyAll();slots();frame();
 
-$('go').onclick=async()=>{$('start').style.display='none';
+$('go').onclick=async()=>{unlockAudio();$('start').style.display='none';
  ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();const m=ctx.createGain(),cp=ctx.createDynamicsCompressor();m.gain.value=.8;m.connect(cp);cp.connect(ctx.destination);
  S.lanes.forEach((L,i)=>{bus[i]=ctx.createGain();bus[i].gain.value=L.vol;bus[i].connect(m)});
- $('la').classList.add('on');loadKit();S.lanes.forEach((_,i)=>i&&loadInstr(i));
+ $('la').classList.toggle('on',ctx.state=='running');loadKit();S.lanes.forEach((_,i)=>i&&loadInstr(i));
  if(navigator.requestMIDIAccess)navigator.requestMIDIAccess().then(a=>{const hook=()=>{const n=[];a.inputs.forEach(i=>{i.onmidimessage=e=>{const[s,d1,d2]=e.data;if((s&240)==144&&d2)onNote(d1,d2);else if((s&240)==128||(s&240)==144)onOff(d1)};n.push(i.name)});$('lm').classList.toggle('on',n.length>0);if(n.length)setSt('MIDI: '+n.join(', '))};hook();a.onstatechange=hook}).catch(()=>setSt('MIDI BLOCKED · GRID STILL WORKS'));
  else setSt('NO WEB MIDI IN THIS BROWSER · USE CHROME')};
 </script>
