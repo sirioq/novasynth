@@ -141,6 +141,18 @@ function onNote(n,v){if(!ctx)return;live(n,v);if(!rec||!playing||countIn>0||!sch
  L.notes=L.notes.filter(x=>!(x.s==b.st&&x.p==p));const o={s:b.st,p,v,l:L.len||1};L.notes.push(o);held[n]={o,t:ctx.currentTime,hold:!L.len};drawLane(arm);save()}
 
 // ---- UI
+// ---- drag-to-resize notes on melodic lanes (mouse + touch)
+let drag=null;
+function paint(i){const L=S.lanes[i],t={},o={};L.notes.forEach(n=>{o[n.p+'|'+n.s]=1;const l=n.l||L.len||1;for(let k=1;k<l&&n.s+k<STEPS;k++)t[n.p+'|'+(n.s+k)]=1});
+ $('g'+i).querySelectorAll('.c').forEach(c=>{const k=c.dataset.p+'|'+c.dataset.s;c.classList.toggle('on',!!o[k]);c.classList.toggle('tl',!o[k]&&!!t[k])})}
+function dStart(i,c){const L=S.lanes[i],s=+c.dataset.s,p=+c.dataset.p;let n=L.notes.find(x=>x.p==p&&x.s<=s&&s<x.s+(x.l||L.len||1));
+ if(n&&n.s==s)drag={i,n,s0:s,moved:false,hit:true};
+ else if(n){n.l=s-n.s+1;drag={i,n,s0:n.s,moved:true};paint(i)}
+ else{n={s,p,v:100,l:L.len||1};L.notes.push(n);voice(i,toMidi(L,p),100,ctx.currentTime,.4);drag={i,n,s0:s,moved:false};paint(i)}}
+function dMove(x,y){if(!drag)return;const g=$('g'+drag.i),e=document.elementFromPoint(x,y),c=e&&e.closest&&e.closest('.c');if(!c||!g.contains(c))return;
+ const s=+c.dataset.s;if(!drag.moved&&s==drag.n.s)return;const l=Math.max(1,s-drag.n.s+1);drag.moved=true;if(drag.n.l!=l){drag.n.l=l;paint(drag.i)}}
+function dEnd(){if(!drag)return;const L=S.lanes[drag.i];if(drag.hit&&!drag.moved){const k=L.notes.indexOf(drag.n);if(k>=0)L.notes.splice(k,1)}const i=drag.i;drag=null;drawLane(i);save()}
+addEventListener('mousemove',e=>dMove(e.clientX,e.clientY));addEventListener('mouseup',dEnd);
 function onOff(n){const h=held[n];if(!h)return;delete held[n];if(h.hold)h.o.l=Math.max(1,Math.min(16,Math.round((ctx.currentTime-h.t)/(60/S.bpm/4))));save()}
 function rows(i){const L=S.lanes[i];if(L.t=='d')return DR.filter(r=>buf[r[0]]).map(r=>[r[0],r[1]]);
  const a=[];for(let d=7;d>=0;d--)a.push([d,NN[(K()+SC[S.scale][d%7])%12],d%7==0]);return a}
@@ -150,7 +162,7 @@ function drawLane(i){const L=S.lanes[i],g=$('g'+i);let h='';const tl={};L.notes.
 function drawAll(){S.lanes.forEach((_,i)=>$('g'+i)&&drawLane(i))}
 function build(){const root=$('lanes');root.innerHTML='';S.lanes.forEach((L,i)=>{const d=document.createElement('div');d.className='panel lane';d.style.setProperty('--c',L.c);
  d.innerHTML='<div class="lh"><button class="nm">'+L.n+'</button>'+
-  (L.t=='d'?'<span class="hint">keys: C kick · D snare · E clap · F hat · G open · A tom · B crash</span>':'<select class="in">'+L.list.map(x=>'<option value="'+x[0]+'"'+(x[0]==L.instr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><select class="oc" title="octave shift">'+[-2,-1,0,1,2].map(x=>'<option value="'+x+'"'+(x==O(i)?' selected':'')+'>OCT '+(x>0?'+':'')+x+'</option>').join('')+'</select><select class="ln" title="length of new notes (HELD = as played)">'+[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[6,'6'],[8,'8'],[16,'16'],[0,'HELD']].map(x=>'<option value="'+x[0]+'"'+(x[0]==L.len?' selected':'')+'>LEN '+x[1]+'</option>').join('')+'</select>')+
+  (L.t=='d'?'<span class="hint">keys: C kick · D snare · E clap · F hat · G open · A tom · B crash</span>':'<select class="in">'+L.list.map(x=>'<option value="'+x[0]+'"'+(x[0]==L.instr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select><select class="oc" title="octave shift">'+[-2,-1,0,1,2].map(x=>'<option value="'+x+'"'+(x==O(i)?' selected':'')+'>OCT '+(x>0?'+':'')+x+'</option>').join('')+'</select><select class="ln" title="starting length of new notes (HELD = as played). Drag a note to resize">'+[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[6,'6'],[8,'8'],[16,'16'],[0,'HELD']].map(x=>'<option value="'+x[0]+'"'+(x[0]==L.len?' selected':'')+'>LEN '+x[1]+'</option>').join('')+'</select>')+
   '<input type="range" class="vol" min="0" max="1" step=".01" value="'+L.vol+'" title="volume"><button class="mu'+(M(i)?' on':'')+'">MUTE</button><button class="cl">CLEAR</button></div><div class="g" id="g'+i+'"></div>';
  root.appendChild(d);
  d.querySelector('.nm').onclick=()=>{arm=i;ui()};
@@ -159,9 +171,12 @@ function build(){const root=$('lanes');root.innerHTML='';S.lanes.forEach((L,i)=>
  d.querySelector('.cl').onclick=()=>{undo.push({i,p:cur,n:JSON.stringify(L.notes)});L.notes=[];drawLane(i);save()};
  const si=d.querySelector('.in');if(si)si.onchange=e=>{const x=sec();if(x){x.ins=x.ins||[];x.ins[i]=e.target.value}else L.instr=e.target.value;loadInstr(i);save()};
  const so=d.querySelector('.oc');if(so)so.onchange=e=>{setO(i,+e.target.value);save()};const sl=d.querySelector('.ln');if(sl)sl.onchange=e=>{L.len=+e.target.value;save()};
- $('g'+i).onclick=e=>{const c=e.target.closest('.c');if(!c)return;const s=+c.dataset.s,p=+c.dataset.p,k=L.notes.findIndex(n=>n.s==s&&n.p==p);
-  const nl=L.len||1,ex=k>=0&&L.notes[k];if(ex&&L.t!='d'&&(ex.l||L.len||1)!=nl){ex.l=nl;drawLane(i);save();return}if(k>=0)L.notes.splice(k,1);else{L.notes.push({s,p,v:100,l:nl});if(L.t=='d')drum(p,100,ctx.currentTime);else voice(i,toMidi(L,p),100,ctx.currentTime,.4)}
-  drawLane(i);save()}})}
+ const gr=$('g'+i);
+ if(L.t=='d')gr.onclick=e=>{const c=e.target.closest('.c');if(!c)return;const s=+c.dataset.s,p=+c.dataset.p,k=L.notes.findIndex(n=>n.s==s&&n.p==p);if(k>=0)L.notes.splice(k,1);else{L.notes.push({s,p,v:100,l:1});drum(p,100,ctx.currentTime)}drawLane(i);save()};
+ else{gr.onmousedown=e=>{const c=e.target.closest('.c');if(!c||e.button)return;e.preventDefault();dStart(i,c)};
+  gr.addEventListener('touchstart',e=>{const c=e.target.closest('.c');if(!c)return;e.preventDefault();dStart(i,c)},{passive:false});
+  gr.addEventListener('touchmove',e=>{if(!drag)return;e.preventDefault();const t=e.touches[0];dMove(t.clientX,t.clientY)},{passive:false});
+  gr.addEventListener('touchend',dEnd);gr.addEventListener('touchcancel',dEnd)}})}
 function save(){drawPats();clearTimeout(saveT);saveT=setTimeout(()=>history.replaceState(null,'','#'+btoa(unescape(encodeURIComponent(JSON.stringify(S))))),300)}
 function frame(){if(playing&&sch.length){const n=ctx.currentTime;let e=null;sch.forEach(x=>{if(x.t<=n)e=x});
   if(e&&e.st!=lastPh){lastPh=e.st;document.querySelectorAll('.ph').forEach(x=>x.classList.remove('ph'));document.querySelectorAll('.c[data-s="'+e.st+'"]').forEach(x=>x.classList.add('ph'));if(countIn==0&&$('rec').textContent!='● REC')ui()}}
