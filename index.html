@@ -2058,6 +2058,8 @@ function getTrackBankMSB(rawTrack) {
 function detectDrumKitId(rawTrack) {
   const programNum = rawTrack.instrument ? rawTrack.instrument.number : 0;
   const bankMSB    = getTrackBankMSB(rawTrack);
+  // Kit number written directly as the program number (Nova Loop exports)
+  if (DRUM_KIT_REGISTRY.some(k => k.id === programNum)) return programNum;
 
   // GS bank 1, program 33-40 = Latin/ethnic variation -> LATIN kit if available
   if (bankMSB >= 1 && programNum >= 33 && programNum <= 40) {
@@ -2077,8 +2079,8 @@ function instrIdToLabel(id) {
 }
 
 // ── File loading ──────────────────────────────────────────────────────────────
-document.getElementById('midi-file-input').addEventListener('change', e => {
-  const file = e.target.files[0];
+document.getElementById('midi-file-input').addEventListener('change', e => loadMidiFile(e.target.files[0]));
+function loadMidiFile(file) {
   if (!file) return;
   const MidiClass = getMidiClass();
   if (!MidiClass) {
@@ -2105,7 +2107,19 @@ document.getElementById('midi-file-input').addEventListener('change', e => {
     }
   };
   reader.readAsArrayBuffer(file);
-});
+}
+
+// Songs sent from Nova Loop arrive via localStorage (same domain) and load as if chosen from the file picker.
+(function () {
+  let h; try { h = localStorage.getItem('novaloop:handoff'); } catch (e) {}
+  if (!h) return;
+  try { localStorage.removeItem('novaloop:handoff'); } catch (e) {}
+  const bytes = Uint8Array.from(atob(h), c => c.charCodeAt(0));
+  (function go(n) {
+    if (getMidiClass()) loadMidiFile(new File([bytes], 'NOVALOOP.MID'));
+    else if (n < 50) setTimeout(() => go(n + 1), 200);
+  })(0);
+})();
 
 // ── Track list ────────────────────────────────────────────────────────────────
 function buildTrackList() {
