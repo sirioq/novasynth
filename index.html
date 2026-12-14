@@ -551,7 +551,7 @@
     <div style="display:flex;gap:6px;margin-bottom:10px;">
       <button class="scope-btn" id="midi-play" style="flex:1" disabled>▶ PLAY</button>
       <button class="scope-btn" id="midi-stop" style="flex:1" disabled>■ STOP</button>
-      <button class="scope-btn" id="midi-loop" style="flex:0 0 auto;padding:5px 12px;" title="Loop">&#x27F3;</button>
+      <button class="scope-btn active" id="midi-loop" style="flex:0 0 auto;padding:5px 12px;" title="Loop">&#x27F3;</button>
     </div>
     <div style="margin-bottom:8px;">
       <div class="knob-label" style="margin-bottom:4px">TEMPO</div>
@@ -566,7 +566,7 @@
       <div class="knob-label" style="margin-bottom:4px">MIDI VOLUME <span id="midi-vol-val" style="color:var(--accent3)">100%</span></div>
       <input type="range" class="horiz" id="midi-vol" min="0" max="2" step="0.01" value="1">
     </div>
-    <div id="loop-offset-row" style="display:none;align-items:center;gap:8px;margin-bottom:8px;">
+    <div id="loop-offset-row" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
       <div class="knob-label" style="white-space:nowrap;">LOOP TAIL</div>
       <input type="range" class="horiz" id="loop-offset" min="-500" max="2000" step="10" value="0" style="flex:1">
       <div class="knob-val" id="loop-offset-val" style="min-width:42px;text-align:right;">0ms</div>
@@ -1988,7 +1988,7 @@ let midiDuration    = 0;
 let midiTracks      = [];         // [{name,instrId,instrLabel,muted,soloed,sfInstr,channel,noteActive}]
 let midiVolume      = 1.0;
 let anySoloed       = false;
-let midiLoop        = false;      // loop playback when end is reached
+let midiLoop        = true;       // loop playback when end is reached (on by default; the ⟳ button toggles it)
 let midiLoopOffsetMs = 0;         // ms added to (or trimmed from) each loop pass; 0 = exact file length
 let midiLoopBase = 0;             // file-time where the next loop pass will start
 let midiLastPassStart = -1;       // file-time where the latest queued loop pass starts (-1 = none yet)
