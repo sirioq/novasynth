@@ -228,7 +228,7 @@ const SYNTH_URL='/novasynth/',PPQ=480;
 const GMP={acoustic_bass:32,electric_bass_finger:33,synth_bass_1:38,slap_bass_1:36,electric_piano_1:4,acoustic_grand_piano:0,pad_2_warm:89,string_ensemble_1:48,acoustic_guitar_nylon:24,choir_aahs:52,vibraphone:11,marimba:12,flute:73,music_box:10,'osc:sawtooth':81,'osc:square':80,'osc:triangle':79};
 const vlq=n=>{const b=[n&127];while(n>>=7)b.unshift((n&127)|128);return b};
 const meta=(t,a)=>[255,t,a.length].concat(a);
-function mtrk(ev){ev.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let t=0,o=[];ev.forEach(e=>{o=o.concat(vlq(e[0]-t),e[2]);t=e[0]});o=o.concat([0,255,47,0]);const n=o.length;return [77,84,114,107,n>>>24&255,n>>16&255,n>>8&255,n&255].concat(o)}
+function mtrk(ev,end){ev.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let t=0,o=[];ev.forEach(e=>{o=o.concat(vlq(e[0]-t),e[2]);t=e[0]});o=o.concat(vlq(Math.max(0,end-t)),[255,47,0]);const n=o.length;return [77,84,114,107,n>>>24&255,n>>16&255,n>>8&255,n&255].concat(o)}
 const mname=n=>meta(3,[...n].map(c=>c.charCodeAt(0)&127));
 function mpitch(i,d,x){const L=S.lanes[i],k=x&&x.key!=null?x.key:S.key,o=x&&x.oct&&x.oct[i]!=null?x.oct[i]:(L.oct||0);return Math.max(0,Math.min(127,L.base+k+12*o+12*Math.floor(d/7)+SC[S.scale][d%7]))}
 function midiBytes(secs){const sd=PPQ/4,ev=S.lanes.map(()=>[]),last=[];let bar=0,notes=0;
@@ -237,9 +237,10 @@ function midiBytes(secs){const sd=PPQ/4,ev=S.lanes.map(()=>[]),last=[];let bar=0
    const on=(bar*16+n.s)*sd+(n.s%2?Math.round(S.swing*.33*sd):0),ch=L.t=='d'?9:i-1,pit=L.t=='d'?n.p:mpitch(i,n.p,x),len=L.t=='d'?Math.round(sd/2):Math.max(1,Math.round((n.l||1)*sd*.95)),v=Math.max(1,Math.min(127,n.v||100));
    ev[i].push([on,2,[0x90|ch,pit,v]],[on+len,0,[0x80|ch,pit,0]]);notes++})});bar++}});
  if(!notes)return null;
+ const end=bar*16*sd;
  ev[0].push([0,1,[0xC9,S.kit]]);
- const tempo=Math.round(6e7/S.bpm),tr=[mtrk([[0,0,mname('NOVA LOOP')],[0,0,meta(81,[tempo>>16&255,tempo>>8&255,tempo&255])]])];let nt=1;
- S.lanes.forEach((L,i)=>{if(ev[i].some(e=>e[1]==2)){ev[i].push([0,0,mname(L.n)]);tr.push(mtrk(ev[i]));nt++}});
+ const tempo=Math.round(6e7/S.bpm),tr=[mtrk([[0,0,mname('NOVA LOOP')],[0,0,meta(81,[tempo>>16&255,tempo>>8&255,tempo&255])]],end)];let nt=1;
+ S.lanes.forEach((L,i)=>{if(ev[i].some(e=>e[1]==2)){ev[i].push([0,0,mname(L.n)]);tr.push(mtrk(ev[i],end));nt++}});
  return new Uint8Array([77,84,104,100,0,0,0,6,0,1,0,nt,PPQ>>8,PPQ&255].concat(...tr))}
 function curSection(){return{p:cur,r:1,key:K(),mute:S.lanes.map((_,i)=>!!M(i)),ins:S.lanes.map((_,i)=>I(i)),oct:S.lanes.map((_,i)=>O(i))}}
 function midiOut(loop){const b=midiBytes(loop?[curSection()]:S.song);if(!b){setSt(loop?'THIS PATTERN HAS NO NOTES':'ADD PATTERNS TO THE SONG FIRST');return null}return b}
@@ -247,7 +248,7 @@ $('xsong').onclick=()=>{const b=midiOut(false);if(b)dlFile(b,'')};
 $('xloop').onclick=()=>{const b=midiOut(true);if(b)dlFile(b,'-loop')};
 function dlFile(b,suf){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b],{type:'audio/midi'}));a.download=($('lname').value.trim()||'nova-loop')+suf+'.mid';a.click()}
 function toSynth(loop){const b=midiOut(loop);if(!b)return;let t='';for(let i=0;i<b.length;i+=8192)t+=String.fromCharCode.apply(null,b.subarray(i,i+8192));
- try{localStorage.setItem('novaloop:handoff',btoa(t))}catch(e){return setSt('BROWSER STORAGE UNAVAILABLE · USE EXPORT SONG')}clearTimeout(saveT);history.replaceState(null,'','#'+enc());location.href=SYNTH_URL}
+ try{localStorage.setItem('novaloop:handoff',btoa(t))}catch(e){return setSt('BROWSER STORAGE UNAVAILABLE · USE EXPORT SONG')}clearTimeout(saveT);history.replaceState(null,'','#'+enc());if(!window.open(SYNTH_URL,'_blank'))location.href=SYNTH_URL}
 $('tosyn').onclick=()=>toSynth(false);$('tosynl').onclick=()=>toSynth(true);
 // ---- save / load
 function applyAll(){solo.fill(0);$('key').value=S.key;$('scale').value=S.scale;$('kit').value=S.kit;$('bpm').value=S.bpm;$('bv').textContent=S.bpm;$('sw').value=S.swing;$('sv').textContent=Math.round(S.swing*100)+'%';
