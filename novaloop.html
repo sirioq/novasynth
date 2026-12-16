@@ -380,11 +380,81 @@ function detectChords(ns,sd,L,pref,nat){const G={};ns.forEach(x=>{const g=Math.r
   if(ok)return{oct:o,ch:t,vo:v,items}}
  return null}
 function keyShare(ns){let a=0,t=0;ns.forEach(x=>{t+=x.d;if(SC[S.scale].indexOf(((x.n-S.key)%12+12)%12)>=0)a+=x.d});return t?a/t:1}
+// ---- building-blocks import (files from other software): find the song's sections, boil each kind down to a loop
+function detectKey(ns){const pc=[0,0,0,0,0,0,0,0,0,0,0,0];ns.forEach(x=>{pc[x.n%12]+=x.d});let best=null;for(let k=0;k<12;k++)['major','minor'].forEach(sc=>{let w=0;SC[sc].forEach(i=>{w+=pc[(k+i)%12]});const v=w+pc[k]*.35;if(!best||v>best.v)best={k,sc,v,w}});const t=pc.reduce((a,b)=>a+b,0);return{k:best.k,sc:best.sc,share:t?best.w/t:1}}
+const cosv=(x,y)=>{let d=0,nx=0,ny=0;for(let i=0;i<12;i++){d+=x[i]*y[i];nx+=x[i]*x[i];ny+=y[i]*y[i]}return nx&&ny?d/Math.sqrt(nx*ny):(nx||ny?0:1)};
+const presim=(a,b)=>{let mn=0,mx=0;const ks={};for(const k in a)ks[k]=1;for(const k in b)ks[k]=1;for(const k in ks){const x=a[k]||0,y=b[k]||0;mn+=Math.min(x,y);mx+=Math.max(x,y)}return mx?mn/mx:1};
+const fdist=(A,B)=>.75*(1-presim(A.pres,B.pres))+.25*(1-cosv(A.chroma,B.chroma));
+function fagg(A,B){const w=A.w+B.w,pres={},ks={};for(const k in A.pres)ks[k]=1;for(const k in B.pres)ks[k]=1;for(const k in ks)pres[k]=((A.pres[k]||0)*A.w+(B.pres[k]||0)*B.w)/w;return{pres,chroma:A.chroma.map((v,i)=>v+B.chroma[i]),w}}
+let TH_SEG=.12,TH_BLK=.15,CAP=8,importInfo=null; // TH_*: how alike bars / sections must be to count as the same thing; CAP: most bars a section is allowed to last
+function importBlocks(mf,name,sd,rawBpm,dr,parts){
+ const q=x=>Math.round(x.t/sd);let last=Math.ceil(mf.end/(sd*16)-.01);mf.notes.forEach(x=>{last=Math.max(last,Math.floor(q(x)/16)+1)});const nbAll=Math.min(256,Math.max(1,last));
+ const dB=Array.from({length:nbAll},()=>[]),dSeen={};
+ dr.forEach(x=>{const p=DMAP[x.n];if(p==null)return;const g=q(x),b=Math.floor(g/16),k=g+'|'+p;if(b<nbAll&&!dSeen[k]){dSeen[k]=1;dB[b].push({s:g%16,p,v:x.v,l:1})}});
+ parts.forEach(pt=>{pt.bars=Array.from({length:nbAll},()=>[]);pt.ns.forEach(x=>{const b=Math.floor(q(x)/16);if(b<nbAll)pt.bars[b].push(x)})});
+ const act=b=>parts.reduce((a,pt)=>a+pt.bars[b].length,0)>=3||dB[b].length>=8;
+ let b0=0;while(b0<nbAll&&!act(b0))b0++;if(b0>=nbAll){setSt('NO NOTES FOUND IN THAT FILE');return}
+ let b1=nbAll-1;while(b1>b0&&!act(b1))b1--;const n=b1-b0+1;
+ const all=[].concat.apply([],parts.map(p=>p.ns)),kd=all.length?detectKey(all):{k:0,sc:'major',share:1};S.key=kd.k;S.scale=kd.sc;
+ // 1. what each bar is made of: which parts play, and which pitch classes
+ // per part and bar: 0 = silent, 1 = playing, 2 = busy (compared with that part's own usual density), then smoothed over 3 bars so a one-bar gap doesn't split a section
+ const lv=[];parts.forEach(pt=>{const a=[];for(let i=0;i<n;i++)a.push(pt.bars[b0+i].length);if(a.reduce((x,y)=>x+y,0)>=12)lv.push({id:pt.c,a})});
+ const da=[];for(let i=0;i<n;i++)da.push(dB[b0+i].length);if(da.reduce((x,y)=>x+y,0)>=12)lv.push({id:'D',a:da});
+ lv.forEach(x=>{const nz=x.a.filter(v=>v>=2).sort((p,q)=>p-q),med=nz.length?nz[nz.length>>1]:0,r=x.a.map(v=>v<2?0:(v>=1.75*med&&v>=4?2:1));x.s=r.map((v,i)=>[r[i-1]==null?v:r[i-1],v,r[i+1]==null?v:r[i+1]].sort()[1])});
+ const F=[];for(let i=0;i<n;i++){const b=b0+i,pres={},chroma=[0,0,0,0,0,0,0,0,0,0,0,0];lv.forEach(x=>{if(x.s[i])pres[x.id]=x.s[i]/2});parts.forEach(pt=>{pt.bars[b].forEach(x=>{chroma[x.n%12]+=Math.min(x.d,sd*16)})});F.push({pres,chroma,w:1})}
+ // 2. sections: neighbouring bars that look alike are joined (tiny leftovers are absorbed first)
+ let segs=F.map((f,i)=>({s:i,e:i,F:f}));
+ for(;;){let bi=-1,bd=9;for(let i=0;i<segs.length-1;i++){const a=segs[i],b=segs[i+1],tiny=(a.e==a.s)||(b.e==b.s),d=fdist(a.F,b.F)-(tiny?.35:0);if(d<bd){bd=d;bi=i}}
+  if(bi<0)break;const a=segs[bi],b=segs[bi+1],tiny=(a.e==a.s)||(b.e==b.s),d=fdist(a.F,b.F);if(d<TH_SEG||(tiny&&d<.7))segs.splice(bi,2,{s:a.s,e:b.e,F:fagg(a.F,b.F)});else break}
+ for(;;){let bi=-1,bl=4;segs.forEach((sg,i)=>{const l=sg.e-sg.s+1;if(l<bl&&!sg.keep){bl=l;bi=i}});if(bi<0||segs.length<2)break;
+  const sg=segs[bi],dl=bi>0?fdist(segs[bi-1].F,sg.F):9,dr2=bi<segs.length-1?fdist(segs[bi+1].F,sg.F):9;
+  if(Math.min(dl,dr2)>=.4){sg.keep=true;continue}
+  const j=dl<=dr2?bi-1:bi,a=segs[j],b=segs[j+1];segs.splice(j,2,{s:a.s,e:b.e,F:fagg(a.F,b.F),keep:a.keep&&b.keep})}
+ // 3. building blocks: sections of the same kind (same players, same harmony) share one block; at most 8
+ let blks=segs.map((sg,i)=>({segs:[i],F:sg.F}));
+ for(;;){let bi=-1,bj=-1,bd=9;for(let i=0;i<blks.length;i++)for(let j=i+1;j<blks.length;j++){const d=fdist(blks[i].F,blks[j].F);if(d<bd){bd=d;bi=i;bj=j}}
+  if(bi<0||!(bd<TH_BLK||blks.length>6))break;blks[bi]={segs:blks[bi].segs.concat(blks[bj].segs),F:fagg(blks[bi].F,blks[bj].F)};blks.splice(bj,1)}
+ const blkOf=[];blks.forEach((bk,bi)=>bk.segs.forEach(si=>{blkOf[si]=bi}));
+ // 4. how many bars each block needs: 1, or a 2 / 4 bar chord cycle when the leftover patterns allow
+ const cs=(i,j)=>cosv(F[i].chroma,F[j].chroma),per=(s,e,L)=>{let t=0,c=0;for(let i=s;i+L<=e;i++){t+=cs(i,i+L);c++}return c?t/c:0};
+ blks.forEach(bk=>{bk.mem=[];bk.ls=null;bk.segs.forEach(si=>{const sg=segs[si];for(let i=sg.s;i<=sg.e;i++)bk.mem.push(i);if(!bk.ls||sg.e-sg.s>bk.ls.e-bk.ls.s)bk.ls=sg});
+  bk.LL=1;bk.cand=1;let bs=-1;const sg=bk.ls,len=sg.e-sg.s+1,s1=per(sg.s,sg.e,1);bk.dbg=[s1,per(sg.s,sg.e,2),per(sg.s,sg.e,4)].map(v=>+v.toFixed(2));[2,4].forEach(L=>{if(len>=2*L){const sL=per(sg.s,sg.e,L);if(sL>=.75&&sL>=s1+.05&&sL>bs){bs=sL;bk.cand=L}}})});
+ let budget=8-blks.length;blks.slice().sort((a,b)=>b.mem.length-a.mem.length).forEach(bk=>{if(bk.cand>1&&budget>=bk.cand-1){bk.LL=bk.cand;budget-=bk.cand-1}});
+ // 5. per block: pick the bass / chord / lead parts that matter THERE, and the bar(s) that represent it
+ blks.forEach(bk=>{
+  const bp=[];parts.forEach(pt=>{const ns=[];bk.mem.forEach(i=>{pt.bars[b0+i].forEach(x=>ns.push(x))});if(ns.length<3)return;const on={};ns.forEach(x=>{const k=q(x);on[k]=(on[k]||0)+1});const ks=Object.keys(on);bp.push({c:pt.c,src:pt,ns,name:pt.name,poly:ks.filter(k=>on[k]>1).length/ks.length,avg:ns.reduce((a,x)=>a+x.n,0)/ns.length})});
+  bk.slot=pickParts(bp).slot;
+  const rich=i=>Math.min(dB[b0+i].length,16)/2+bk.slot.reduce((a,pt)=>a+(pt?Math.min(pt.src.bars[b0+i].length,8):0),0);
+  if(bk.LL==1){const ds=bk.mem.map(i=>fdist(F[i],bk.F)).sort((x,y)=>x-y),cut=ds[Math.floor(ds.length/2)];let bm=bk.mem[0],bv=-1;bk.mem.forEach(i=>{if(fdist(F[i],bk.F)<=cut){const r=rich(i);if(r>bv){bv=r;bm=i}}});bk.rep=[bm]}
+  else{let bs=bk.ls.s,bv=-1;for(let i=bk.ls.s;i+bk.LL-1<=bk.ls.e;i++){let r=0;for(let j=0;j<bk.LL;j++)r+=rich(i+j);if(r>bv){bv=r;bs=i}}bk.rep=[];for(let j=0;j<bk.LL;j++)bk.rep.push(bs+j)}bk.ins=[null,S.lanes[1].instr,S.lanes[2].instr,S.lanes[3].instr];bk.oct=[0,0,0,0];bk.deg=[null,null,null,null];bk.cd=[null,null,null,null];
+  bk.slot.forEach((pt,k)=>{if(!pt)return;const lane=k+1,rn=[];bk.rep.forEach(i=>pt.src.bars[b0+i].forEach(x=>rn.push(x)));
+   bk.ins[lane]=progInstr(lane,mf.prog[pt.c]);const f=fitLane(S.lanes[lane],rn.length?rn:pt.ns,null);bk.oct[lane]=f.oct;bk.deg[lane]=f.deg;bk.rn=bk.rn||{};bk.rn[lane]=rn;
+   if(lane==2&&rn.length)bk.cd[lane]=detectChords(rn,sd,S.lanes[2],null,null)})});
+ // the chord lane may only use chord mode if every block's chords fit the same shape; otherwise plain notes
+ const cdl=blks.filter(bk=>bk.slot[1]&&bk.rn&&bk.rn[2]&&bk.rn[2].length).map(bk=>bk.cd[2]);
+ const chordMode=cdl.length&&cdl.every(c=>c&&c.ch==cdl[0].ch&&c.vo==cdl[0].vo)?cdl[0]:null;
+ S.lanes[2].ch=chordMode?chordMode.ch:'single';if(chordMode)S.lanes[2].vo=chordMode.vo;
+ // 6. patterns for each block
+ let pn=0;const pats=Array.from({length:8},()=>[[],[],[],[]]);
+ blks.forEach(bk=>{bk.pats=[];bk.rep.forEach(i=>{const pi=pn++;bk.pats.push(pi);const pat=pats[pi],seen={};dB[b0+i].forEach(o=>pat[0].push(o));
+  bk.slot.forEach((pt,k)=>{if(!pt)return;const lane=k+1;
+   if(lane==2&&chordMode){const bn=pt.src.bars[b0+i];if(!bn.length)return;const sub=detectChords(bn,sd,S.lanes[2],bk.oct[2],{ch:chordMode.ch,vo:chordMode.vo});if(sub&&sub.ch==chordMode.ch&&sub.vo==chordMode.vo)sub.items.forEach(o=>pat[2].push({s:o.g%16,p:o.p,v:o.v,l:o.l}));return}
+   pt.src.bars[b0+i].forEach(x=>{const g=q(x),p=bk.deg[lane](x.n),key=lane+'|'+g+'|'+p;if(seen[key])return;seen[key]=1;pat[lane].push({s:g%16,p,v:x.v,l:Math.max(1,Math.min(16,Math.round(x.d/sd)))})})})})});
+ if(chordMode)blks.forEach(bk=>{if(bk.cd[2])bk.oct[2]=bk.cd[2].oct});
+ // 7. the song: sections in their real order, each block played as its loop (long sections are shortened to CAP bars)
+ const secs=[];segs.forEach((sg,si)=>{const l=secs[secs.length-1];if(l&&l.blk==blkOf[si])l.e=sg.e;else secs.push({blk:blkOf[si],s:sg.s,e:sg.e})});
+ const out=[];secs.forEach(sc=>{const bk=blks[sc.blk],N=sc.e-sc.s+1,T=Math.min(N,CAP),mk=p=>({p,r:1,key:S.key,mute:[0,0,0,0],ins:bk.ins.slice(),oct:bk.oct.slice()});
+  if(bk.LL==1){const x=mk(bk.pats[0]);x.r=Math.max(1,T);out.push(x)}else{const reps=Math.max(1,Math.round(T/bk.LL));for(let r=0;r<reps;r++)bk.pats.forEach(p=>out.push(mk(p)))}});
+ S.pats=pats;S.song=out.slice(0,200);S.lanes[1].instr=blks[0].ins[1];S.lanes[2].instr=blks[0].ins[2];S.lanes[3].instr=blks[0].ins[3];[1,2,3].forEach(i=>{S.lanes[i].oct=blks[0].oct[i]});
+ if(KITS.some(k=>k[0]==mf.prog[9]))S.kit=mf.prog[9];importInfo={segs,blks,secs,b0,n};
+ cur=0;selS=-1;applyAll();
+ setSt('LOADED '+name.toUpperCase()+' · '+n+' BARS → '+blks.length+' BLOCKS, '+pn+' PATTERNS, '+S.song.length+' SECTIONS · KEY '+NN[S.key]+' '+S.scale.toUpperCase()+' ('+Math.round(kd.share*100)+'% IN KEY)'+(b0>0||b1<nbAll-1?' · TRIMMED '+(b0+nbAll-1-b1)+' EMPTY BARS':'')+(rawBpm!=S.bpm?' · TEMPO '+rawBpm+' LIMITED TO '+S.bpm:''))}
 function importMidi(u,name){const mf=parseMidi(u);if(!mf.notes.length){setSt('NO NOTES FOUND IN THAT FILE');return}
  const sd=mf.div/4,us=mf.tempos.length?mf.tempos.slice().sort((a,b)=>a[0]-b[0])[0][1]:500000,rawBpm=Math.round(6e7/us);S.bpm=Math.max(60,Math.min(180,rawBpm));
  const chs={};mf.notes.forEach(n=>{(chs[n.ch]=chs[n.ch]||[]).push(n)});const dr=chs[9]||[];delete chs[9];
  const parts=Object.keys(chs).map(c=>{const ns=chs[c],on={};ns.forEach(x=>{const k=Math.round(x.t/sd);on[k]=(on[k]||0)+1});const ks=Object.keys(on);return{c:+c,ns,name:ns[0].nm||'',poly:ks.filter(k=>on[k]>1).length/ks.length,avg:ns.reduce((a,x)=>a+x.n,0)/ns.length}});
  let nat=null;try{if(mf.marker)nat=JSON.parse(mf.marker)}catch(e){}
+ if(!nat){importBlocks(mf,name,sd,rawBpm,dr,parts);return}
  const pk=pickParts(parts),slot=pk.slot,skipped=pk.skipped,all=[].concat.apply([],slot.filter(Boolean).map(p=>p.ns));let inKey=1;
  if(nat&&nat.k!=null){S.key=nat.k;S.scale=nat.sc=='minor'?'minor':'major';inKey=keyShare(all);if(nat.sw!=null)S.swing=nat.sw}
  else if(all.length){const pc=[0,0,0,0,0,0,0,0,0,0,0,0];all.forEach(x=>{pc[x.n%12]+=x.d});let best=null;for(let k=0;k<12;k++)['major','minor'].forEach(sc=>{let w=0;SC[sc].forEach(i=>{w+=pc[(k+i)%12]});const v=w+pc[k]*.35;if(!best||v>best.v)best={k,sc,v,w}});S.key=best.k;S.scale=best.sc;inKey=best.w/pc.reduce((a,b)=>a+b,0)}
