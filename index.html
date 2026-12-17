@@ -1976,6 +1976,7 @@ document.getElementById('start-overlay').addEventListener('click',()=>{
 const MIDI_LOOKAHEAD_S = 0.25;
 // How often the scheduler wakes up (ms). Should be well under MIDI_LOOKAHEAD_S * 1000.
 const MIDI_SCHEDULER_MS = 25;
+const MIDI_START_DELAY  = 0.06;   // seconds between pressing play and the first note
 // ──────────────────────────────────────────────────────────────────────────────
 
 let midiData        = null;
@@ -2526,7 +2527,7 @@ document.getElementById('midi-play').addEventListener('click', () => {
   if (!midiData) return;
   if (midiPlaying) {
     // Pause: snapshot how far through the file we are in raw file-seconds
-    midiPosition += (ctx.currentTime - midiStartTime) / midiTempoScale;
+    midiPosition += Math.max(0, ctx.currentTime - midiStartTime) / midiTempoScale;
     if (midiLoop) midiPosition %= midiLoopLen();
     if (midiPosition > midiDuration) midiPosition = 0;
     midiPlaying = false;
@@ -2578,7 +2579,7 @@ function scrubTo(pct) {
 function setMidiTempo(pct) {
   if (midiPlaying) {
     // Save position in file-seconds at the old tempo before changing scale
-    midiPosition += (ctx.currentTime - midiStartTime) / midiTempoScale;
+    midiPosition += Math.max(0, ctx.currentTime - midiStartTime) / midiTempoScale;
     midiStopTimers();
     midiTempoScale = 100 / pct;
     midiBeginFrom(midiPosition);
@@ -2621,7 +2622,7 @@ function midiBeginFrom(filePos) {
   midiPosition  = Math.max(0, Math.min(midiDuration, filePos));
 
   // Anchor the audio clock to the new position
-  midiStartTime = ctx.currentTime;
+  midiStartTime = ctx.currentTime + MIDI_START_DELAY;
 
   midiPlaying = true;
   midiPaused  = false;
@@ -2780,7 +2781,7 @@ function midiFireNote(track, note, durSec, playAt) {
 
     } else if (track.sfInstr) {
       if (track.noteActive.has(note.midi)) {
-        try { track.noteActive.get(note.midi).stop(); } catch(e) {}
+        try { track.noteActive.get(note.midi).stop(playAt); } catch(e) {}
       }
       const node = track.sfInstr.play(note.midi, playAt, {
         gain:     note.velocity * midiVolume,
@@ -2803,7 +2804,7 @@ function midiStartScheduler() {
   const progressInterval = setInterval(() => {
     if (!midiPlaying) { clearInterval(progressInterval); return; }
     const fileCursor = midiPosition + (ctx.currentTime - midiStartTime) / midiTempoScale;
-    const shown = midiLoop ? fileCursor % midiLoopLen() : fileCursor;
+    const shown = Math.max(0, midiLoop ? fileCursor % midiLoopLen() : fileCursor);
     updateScrubBar(Math.min(100, (shown / midiDuration) * 100));
   }, 100);
   midiTimers.push(progressInterval);
