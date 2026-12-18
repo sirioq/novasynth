@@ -2785,7 +2785,7 @@ function midiFireNote(track, note, durSec, playAt) {
       }
       const node = track.sfInstr.play(note.midi, playAt, {
         gain:     note.velocity * midiVolume,
-        duration: durSec + 1,
+        duration: Math.max(durSec, 0.05),   // the note ends where the MIDI file says; the instrument's own release fades it
       });
       track.noteActive.set(note.midi, node);
       highlightKey(note.midi, true);
