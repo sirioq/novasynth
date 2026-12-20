@@ -1724,6 +1724,7 @@ function handleMIDIAccess(midi) {
 }
 
 function onMIDIMessage(e) {
+  if (document.hidden) return;   // a background tab still receives the keyboard: only the page in front plays
   const [status,data1,data2] = e.data;
   const cmd = status & 0xf0;
   document.getElementById('last-msg').textContent = status.toString(16).toUpperCase()+' '+data1+' '+data2;
@@ -1738,6 +1739,14 @@ function onMIDIMessage(e) {
     activeNotes.forEach(({osc,freq})=>{osc.frequency.value=freq*Math.pow(2,bend*2/12);});
   }
 }
+
+// When this tab goes to the background, release everything that is held so no note is left sounding.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && ctx) {
+    stopAllNotes(); arpHeld.clear();
+    if (sustainOn) { sustainOn = false; document.getElementById('led-sustain').classList.remove('on'); }
+  }
+});
 
 function setMidiStatus(msg,cls) { const el=document.getElementById('midi-status'); el.textContent=msg; el.className=cls; }
 
