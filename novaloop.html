@@ -72,7 +72,7 @@ input[type=text]{font:inherit;font-size:.7rem;color:var(--text);background:var(-
 <header><div class="logo">NOVA<span>·</span>LOOP</div><div class="leds"><span>MIDI</span><i class="led" id="lm"></i><span>AUDIO</span><i class="led" id="la"></i></div></header>
 <div id="st">WAITING TO START</div>
 <div class="panel bar">
- <button id="newb" title="clear everything and start fresh">NEW SONG</button><button id="metro">METRO</button>
+ <button id="newb" title="clear everything and start fresh">NEW SONG</button>
  <label class="f">TEMPO <b id="bv">100</b><input type="range" id="bpm" min="60" max="180" value="100"></label>
  <label class="f">SWING <b id="sv">0%</b><input type="range" id="sw" min="0" max="1" step=".01" value="0"></label>
  <button id="undo">UNDO</button>
@@ -81,7 +81,6 @@ input[type=text]{font:inherit;font-size:.7rem;color:var(--text);background:var(-
  <label class="f">KEY<select id="key"></select></label>
  <label class="f">SCALE<select id="scale"><option value="major">MAJOR</option><option value="minor">MINOR</option></select></label>
  <label class="f">DRUM KIT<select id="kit"></select></label>
- <button id="share" style="margin-left:auto">COPY LINK</button>
 </div>
 <div class="tabs"><button id="tabb" class="on">BUILD</button><button id="tabs">SONG</button></div>
 <div id="buildv">
@@ -147,9 +146,8 @@ const eff=i=>(i==4&&!S.x2)||M(i)||(solo.some(Boolean)&&!solo[i]),enc=()=>btoa(un
 function adopt(x){['bpm','swing','key','scale','kit'].forEach(k=>x[k]!=null&&(S[k]=x[k]));
  S.parts=x.parts.map(pt=>{const d=PNEW();return{pats:pt.pats&&pt.pats.length==8?pt.pats:d.pats,order:pt.order||[],lanes:d.lanes.map((l,i)=>Object.assign({},l,(pt.lanes||[])[i]||{}))}});S.song=x.song||[];S.x2=!!x.x2;pad();
  (x.lanes||[]).forEach((l,i)=>{const L=S.lanes[i];if(!L)return;if(l.vol!=null)L.vol=l.vol;if(l.mute!=null)L.mute=l.mute;if(l.rev!=null)L.rev=l.rev})}
-try{const h=location.hash.slice(1);if(h){const x=JSON.parse(decodeURIComponent(escape(atob(h))));if(x.parts&&x.parts.length==6)adopt(x)}}catch(e){}
 
-let ctx,bus=[],buf={},SFC={},held={},solo=[0,0,0,0,0],sends=[],tap=null,wav=null,sch=[],playing=false,rec=false,tick=0,nextT=0,countIn=0,timer,arm=0,undo=[],pre=null,lastPh=-1,saveT,bar=0,metro=false,wasCi=false,clip=null,pclip=null,away=false;
+let ctx,bus=[],buf={},SFC={},held={},solo=[0,0,0,0,0],sends=[],tap=null,wav=null,sch=[],playing=false,rec=false,tick=0,nextT=0,countIn=0,timer,arm=0,undo=[],pre=null,lastPh=-1,saveT,bar=0,wasCi=false,clip=null,pclip=null,away=false;
 const $=id=>document.getElementById(id);
 const I=i=>(pins&&pins[i])||S.parts[cpi].lanes[i].instr;
 const O=i=>(poct&&poct[i]!=null)?poct[i]:(S.parts[cpi].lanes[i].oct||0),setO=(i,v)=>{S.parts[cpi].lanes[i].oct=v};
@@ -197,7 +195,7 @@ function pump(){const sd=60/S.bpm/4;
  while(nextT<ctx.currentTime+.12){const st=tick%STEPS,t=nextT+(st%2?S.swing*.33*sd:0);
   sch.push({st,t});if(sch.length>40)sch.shift();
   if(countIn>0){if(st%4==0)click(t,st==0);countIn--}
-  else{if(metro&&st%4==0)click(t,st==0);if(st==0){if(nextBar()=='end')return;if(rec)pre=JSON.stringify(S.lanes[arm].notes)}
+  else{if(st==0){if(nextBar()=='end')return;if(rec)pre=JSON.stringify(S.lanes[arm].notes)}
    S.lanes.forEach((L,i)=>{if(eff(i))return;L.notes.forEach(n=>{if(n.s!=st)return;L.t=='d'?drum(n.p,n.v,t):playDeg(i,n.p,n.v,t,(n.l||1)*sd*.95)})})}
   tick++;nextT+=sd}}
 async function loadKit(){const k=S.kit;buf={};drawAll();setSt('LOADING KIT…');
@@ -277,9 +275,7 @@ $('sw').oninput=e=>{S.swing=+e.target.value;$('sv').textContent=Math.round(S.swi
 $('key').onchange=e=>{S.key=+e.target.value;drawAll();save()};
 $('scale').onchange=e=>{S.scale=e.target.value;drawAll();save()};
 $('kit').onchange=e=>{S.kit=+e.target.value;loadKit();drawMix();save()};
-$('metro').onclick=e=>{metro=!metro;e.target.classList.toggle('on',metro)};
 $('undo').onclick=()=>{const u=undo.pop();if(u){if(u.pat)S.parts[u.q].pats[u.p]=JSON.parse(u.pat);else S.parts[u.q].pats[u.p][u.i]=JSON.parse(u.n);if(u.q==cpi&&u.p==cur){if(u.pat)drawAll();else drawLane(u.i)}save()}};
-$('share').onclick=async()=>{clearTimeout(saveT);try{history.replaceState(null,'','#'+enc());await navigator.clipboard.writeText(location.href);$('share').textContent='COPIED'}catch(e){$('share').textContent='COPY FROM ADDRESS BAR'}setTimeout(()=>$('share').textContent='COPY LINK',1800)};
 addEventListener('keydown',e=>{if(e.code=='Space'&&!/SELECT|INPUT|BUTTON/.test(e.target.tagName)&&ctx){e.preventDefault();togglePlay()}});
 // ---- parts, patterns, part order and the song
 const PL='ABCDEFGH',KEYP='novaloop:',PT=()=>S.parts[cpi],partUsed=pi=>S.parts[pi].order.length>0||S.parts[pi].pats.some(p=>p.some(a=>a.length));
