@@ -582,6 +582,17 @@
   "OSCILLATOR": [
     {id:"oscillator",label:"OSCILLATOR"},
   ],
+  "NOVA SYNTHS": [
+    {id:"osc:sub",label:"SUB BASS"},
+    {id:"osc:acid",label:"ACID BASS"},
+    {id:"osc:moog",label:"MOOG BASS"},
+    {id:"osc:fatsaw",label:"FAT SAW"},
+    {id:"osc:pluck",label:"PLUCK"},
+    {id:"osc:pad",label:"SOFT PAD"},
+    {id:"osc:strmach",label:"STRING MACH"},
+    {id:"osc:organ",label:"ORGAN"},
+    {id:"osc:bell",label:"FM BELL"},
+  ],
   "PIANO": [
     {id:"acoustic_grand_piano",label:"GRAND PIANO"},
     {id:"bright_acoustic_piano",label:"BRIGHT PIANO"},
@@ -895,6 +906,39 @@ const CAT_RELEASE = {
   'PERCUSSIVE':  0.05,
   'SFX':         0.1,
 };
+
+// ─── NOVA SYNTHS (ported from Nova Loop) ─────────────────────────────────────
+// Built-in synths that look like a soundfont instrument (play(note, when, {gain, duration}) → {stop(when)}),
+// so live play, the arpeggiator and the MIDI player use them like any other instrument.
+const NS_ENV  = {'osc:sub':[.01,.15],'osc:pluck':[.003,.3],'osc:pad':[.4,1.2],'osc:bell':[.003,1.2],'osc:acid':[.005,.08],'osc:moog':[.01,.15],'osc:organ':[.004,.06],'osc:strmach':[.25,.7]};
+const NS_GAIN = {'osc:sub':.22,'osc:fatsaw':.06,'osc:pluck':.14,'osc:pad':.07,'osc:bell':.12,'osc:acid':.16,'osc:moog':.12,'osc:organ':.06,'osc:strmach':.06};
+// General MIDI program numbers Nova Loop writes for its synths (used only for files made by Nova Loop)
+const NS_PROG = {86:'osc:acid',82:'osc:moog',18:'osc:organ',50:'osc:strmach',87:'osc:sub',83:'osc:fatsaw',46:'osc:pluck',95:'osc:pad',14:'osc:bell'};
+let novaFile = false;
+function isNovaLoopFile(bytes) { const t = 'NOVALOOP {'; for (let i = 0; i + t.length <= bytes.length; i++) { let k = 0; while (k < t.length && bytes[i + k] === t.charCodeAt(k)) k++; if (k === t.length) return true; } return false; }
+function novaSynthVoice(q,m,t,vin,d){const oscs=[];const hz=440*2**((m-69)/12),n=q.slice(4),g=ctx.createGain(),f=ctx.createBiquadFilter(),oe=NS_ENV[q]||[.01,.21],pk=vin*(NS_GAIN[q]||.1)/2.5,off=t+Math.max(d,oe[0]),end=t+d+oe[1]*2+.3;
+ const osc=(type,fr,cents,dest)=>{const o=ctx.createOscillator();oscs.push(o);o.type=type;o.frequency.value=fr;if(cents)o.detune.value=cents;o.connect(dest||f);o.start(t);o.stop(end);return o};
+ f.type='lowpass';f.frequency.value={sub:900,fatsaw:3000,pad:1200,bell:9000,moog:2800,acid:3500}[n]||3500;
+ if(n=='fatsaw')[-14,0,14].forEach(c=>osc('sawtooth',hz,c));
+ else if(n=='pad'){osc('sawtooth',hz,-8);osc('sawtooth',hz,8)}
+ else if(n=='sub'){osc('sine',hz);osc('triangle',hz)}
+ else if(n=='pluck'){f.frequency.setValueAtTime(5000,t);f.frequency.setTargetAtTime(300,t,.08);osc('sawtooth',hz)}
+ else if(n=='acid'){f.Q.value=14;f.frequency.setValueAtTime(3500,t);f.frequency.setTargetAtTime(250,t,.09);osc('sawtooth',hz)}
+ else if(n=='moog'){f.Q.value=5;f.frequency.setValueAtTime(2800,t);f.frequency.setTargetAtTime(450,t,.22);osc('sawtooth',hz,-5);osc('sawtooth',hz,5);osc('square',hz/2)}
+ else if(n=='organ'){f.frequency.value=9000;[[1,1],[2,.8],[3,.6],[4,.4],[6,.3],[8,.2]].forEach(h=>{const x=ctx.createGain();x.gain.value=h[1]/3.3;x.connect(f);osc('sine',hz*h[0],0,x)})}
+ else if(n=='strmach'){f.frequency.value=2200;const l=ctx.createOscillator(),lg=ctx.createGain();l.frequency.value=.6;lg.gain.value=9;l.connect(lg);[-10,0,10].forEach(c=>lg.connect(osc('sawtooth',hz,c).detune));l.start(t);l.stop(end)}
+ else if(n=='bell'){const c=osc('sine',hz),x=ctx.createGain();x.gain.setValueAtTime(hz*2,t);x.gain.setTargetAtTime(hz*.1,t,.35);osc('sine',hz*3.5,0,x);x.connect(c.frequency)}
+ else osc(n,hz);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(n=='organ'?pk*1.6:pk,t+oe[0]);if(n=='organ')g.gain.setTargetAtTime(pk,t+oe[0],.02);
+ if(n=='pluck'||n=='bell')g.gain.setTargetAtTime(0,t+oe[0],n=='bell'?.6:.25);
+ g.gain.setTargetAtTime(0,off,oe[1]/3);f.connect(g);g.connect(filterNode);
+ return{stop(w){w=Math.max(w||ctx.currentTime,t);if(w>=off)return;g.gain.cancelScheduledValues(w);g.gain.setTargetAtTime(0,w,oe[1]/3);oscs.forEach(o=>{try{o.stop(w+oe[1]*2+.3)}catch(e){}})}}}
+
+function makeNovaSynth(id) { return { play: (note, when, o) => novaSynthVoice(id, note, when || ctx.currentTime, (o && o.gain) || 1, (o && o.duration) || 1) }; }
+function sfLoad(id) {
+  if (id.startsWith('osc:')) return Promise.resolve(makeNovaSynth(id));
+  return Soundfont.instrument(ctx, id, { soundfont: 'MusyngKite', gain: 1.0, destination: filterNode });
+}
 
 function getCatForInstr(id) {
   for (const [cat, items] of Object.entries(INSTRUMENT_DB)) {
@@ -1348,11 +1392,7 @@ async function selectInstrument(id, label, btn) {
   loading.style.display = '';
   try {
     initAudio();
-    sfInstr = await Soundfont.instrument(ctx, id, {
-      soundfont: 'MusyngKite',
-      gain: 1.0,
-      destination: filterNode,
-    });
+    sfInstr = await sfLoad(id);
     sfCache[id] = sfInstr;
     if (btn) btn.classList.add('cached');
   } catch(e) {
@@ -2123,6 +2163,7 @@ function loadMidiFile(file) {
     try {
       const bytes = new Uint8Array(ev.target.result);
       midiData = new MidiClass(bytes);
+      novaFile = isNovaLoopFile(bytes);
       document.getElementById('midi-file-name').textContent = file.name.toUpperCase();
       document.getElementById('midi-play').disabled = true;
       document.getElementById('midi-stop').disabled = false;
@@ -2161,7 +2202,7 @@ function buildTrackList() {
     if (!track.notes.length) return;
     const programNum = track.instrument ? track.instrument.number : 0;
     const channel    = track.channel !== undefined ? track.channel : i;
-    const instrId    = gmToInstrId(programNum, channel);
+    const instrId    = (novaFile && channel !== 9 && NS_PROG[programNum]) || gmToInstrId(programNum, channel);
 
     // For drum tracks, detect the best matching kit from the MIDI file's program/bank data
     const drumKitId  = (instrId === '__drums__') ? detectDrumKitId(track) : null;
@@ -2408,9 +2449,7 @@ function renderPickerGrid(cat) {
       if (!sfCache[instr.id]) {
         initAudio();
         try {
-          sfCache[instr.id] = await Soundfont.instrument(ctx, instr.id, {
-            soundfont:'MusyngKite', gain:1.0, destination:filterNode,
-          });
+          sfCache[instr.id] = await sfLoad(instr.id);
         } catch(e) { console.error('Load failed:', e); }
       }
       track.sfInstr = sfCache[instr.id] || null;
@@ -2461,9 +2500,7 @@ async function loadAllTrackInstruments() {
   // Load melodic instruments
   await Promise.all(melodicToLoad.map(async id => {
     try {
-      sfCache[id] = await Soundfont.instrument(ctx, id, {
-        soundfont: 'MusyngKite', gain: 1.0, destination: filterNode,
-      });
+      sfCache[id] = await sfLoad(id);
     } catch(e) { console.error('Failed to load', id, e); }
     updateStatus();
   }));
