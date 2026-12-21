@@ -113,22 +113,21 @@ const DKEY={0:36,2:38,4:39,5:42,7:46,9:47,11:49}; // key pitch class -> drum
 const SC={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
 const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 // instrument menus: [group name, instruments]
-const BASSG=[['SYNTHS',[['osc:sub','SUB SYNTH'],['osc:sawtooth','SAW SYNTH'],['osc:fatsaw','FAT SAW'],['osc:square','SQUARE SYNTH'],['osc:pluck','PLUCK SYNTH']]],['ELECTRIC & ACOUSTIC',[['electric_bass_finger','FINGER BASS'],['electric_bass_pick','PICK BASS'],['fretless_bass','FRETLESS BASS'],['slap_bass_1','SLAP BASS'],['acoustic_bass','ACOUSTIC BASS']]],['SYNTH BASS SAMPLES',[['synth_bass_1','SYNTH BASS'],['synth_bass_2','SYNTH BASS 2']]]];
-const KEYG=[['SYNTHS',[['osc:triangle','SOFT SYNTH'],['osc:sawtooth','SAW SYNTH'],['osc:fatsaw','FAT SAW'],['osc:square','SQUARE SYNTH'],['osc:pluck','PLUCK SYNTH'],['osc:pad','SOFT PAD'],['osc:bell','FM BELL']]],['PIANOS & ORGAN',[['acoustic_grand_piano','PIANO'],['electric_piano_1','E-PIANO'],['electric_piano_2','E-PIANO 2'],['drawbar_organ','ORGAN']]],['GUITARS',[['acoustic_guitar_nylon','NYLON GUITAR'],['electric_guitar_clean','CLEAN GUITAR'],['overdriven_guitar','DRIVE GUITAR']]],['PADS, STRINGS & CHOIR',[['pad_2_warm','WARM PAD'],['pad_3_polysynth','POLY PAD'],['string_ensemble_1','STRINGS'],['violin','VIOLIN'],['choir_aahs','CHOIR']]],['BRASS, WIND & LEAD',[['synth_brass_1','SYNTH BRASS'],['trumpet','TRUMPET'],['clarinet','CLARINET'],['flute','FLUTE'],['lead_2_sawtooth','SAW LEAD']]],['MALLETS & BELLS',[['vibraphone','VIBES'],['marimba','MARIMBA'],['kalimba','KALIMBA'],['steel_drums','STEEL DRUMS'],['music_box','MUSIC BOX']]]];
+const BASSG=[['SYNTHS',[['osc:sub','SUB SYNTH'],['osc:sawtooth','SAW SYNTH'],['osc:fatsaw','FAT SAW'],['osc:square','SQUARE SYNTH'],['osc:pluck','PLUCK SYNTH'],['osc:acid','ACID BASS'],['osc:moog','MOOG BASS']]],['ELECTRIC & ACOUSTIC',[['electric_bass_finger','FINGER BASS'],['electric_bass_pick','PICK BASS'],['fretless_bass','FRETLESS BASS'],['slap_bass_1','SLAP BASS'],['acoustic_bass','ACOUSTIC BASS']]],['SYNTH BASS SAMPLES',[['synth_bass_1','SYNTH BASS'],['synth_bass_2','SYNTH BASS 2']]]];
+const KEYG=[['SYNTHS',[['osc:triangle','SOFT SYNTH'],['osc:sawtooth','SAW SYNTH'],['osc:fatsaw','FAT SAW'],['osc:square','SQUARE SYNTH'],['osc:pluck','PLUCK SYNTH'],['osc:pad','SOFT PAD'],['osc:bell','FM BELL'],['osc:strmach','STRING MACHINE'],['osc:organ','TONEWHEEL ORGAN']]],['PIANOS & ORGAN',[['acoustic_grand_piano','PIANO'],['electric_piano_1','E-PIANO'],['electric_piano_2','E-PIANO 2'],['drawbar_organ','ORGAN']]],['GUITARS',[['acoustic_guitar_nylon','NYLON GUITAR'],['electric_guitar_clean','CLEAN GUITAR'],['overdriven_guitar','DRIVE GUITAR']]],['PADS, STRINGS & CHOIR',[['pad_2_warm','WARM PAD'],['pad_3_polysynth','POLY PAD'],['string_ensemble_1','STRINGS'],['violin','VIOLIN'],['choir_aahs','CHOIR']]],['BRASS, WIND & LEAD',[['synth_brass_1','SYNTH BRASS'],['trumpet','TRUMPET'],['clarinet','CLARINET'],['flute','FLUTE'],['lead_2_sawtooth','SAW LEAD']]],['MALLETS & BELLS',[['vibraphone','VIBES'],['marimba','MARIMBA'],['kalimba','KALIMBA'],['steel_drums','STEEL DRUMS'],['music_box','MUSIC BOX']]]];
 const flat=g=>g.reduce((a,x)=>a.concat(x[1]),[]),BASSL=flat(BASSG),KEYL=flat(KEYG);
 const instrOpts=(i,sel)=>(i==1?BASSG:KEYG).map(g=>'<optgroup label="'+g[0]+'">'+g[1].map(x=>'<option value="'+x[0]+'"'+(x[0]==sel?' selected':'')+'>'+x[1]+'</option>').join('')+'</optgroup>').join('');
 let KB={1:{36:1.5},49:{36:1.95}},SFG=2.5,INB={violin:1.3,flute:1.8,acoustic_grand_piano:1.3,vibraphone:1.3,marimba:1.3,music_box:1.5,choir_aahs:1.3,pad_2_warm:1.3,string_ensemble_1:1.3,acoustic_guitar_nylon:1.3},MD={violin:.35,flute:.35,pad_2_warm:.9,string_ensemble_1:.7,choir_aahs:.8,vibraphone:.4,music_box:.3},
  ENV={violin:[.08,.1,.9,.35],pad_2_warm:[.45,.4,.85,1.4],string_ensemble_1:[.25,.3,.9,.9],choir_aahs:[.3,.3,.9,1],flute:[.07,.1,.9,.4],vibraphone:[.01,.3,.7,1.2],music_box:[.005,.3,.6,.8],marimba:[.005,.2,.6,.4],electric_piano_1:[.01,.3,.75,.6],acoustic_grand_piano:[.005,.3,.75,.6],acoustic_guitar_nylon:[.005,.2,.7,.4]}, // ENV = [attack,decay,sustain,release] per soundfont instrument
- OENV={'osc:triangle':[.05,1],'osc:sub':[.01,.15],'osc:pluck':[.003,.3],'osc:pad':[.4,1.2],'osc:bell':[.003,1.2]}, // synth voices: [attack, release]; default [.01,.21]
+ OENV={'osc:triangle':[.05,1],'osc:sub':[.01,.15],'osc:pluck':[.003,.3],'osc:pad':[.4,1.2],'osc:bell':[.003,1.2],'osc:acid':[.005,.08],'osc:moog':[.01,.15],'osc:organ':[.004,.06],'osc:strmach':[.25,.7]}, // synth voices: [attack, release]; default [.01,.21]
  DL={pad_2_warm:4,string_ensemble_1:4,choir_aahs:4,flute:2,'osc:triangle':2,vibraphone:2}; // starting length (squares) of a newly drawn note // SFG = soundfont level boost; INB = per-instrument boost; MD = minimum note length (s)
-const OSCG={'osc:sawtooth':.1,'osc:square':.1,'osc:triangle':.1,'osc:sub':.22,'osc:fatsaw':.06,'osc:pluck':.14,'osc:pad':.07,'osc:bell':.12},MIXDEF=JSON.stringify({sfg:SFG,inb:INB,osc:OSCG,kg:KG,kb:KB});
+const OSCG={'osc:sawtooth':.1,'osc:square':.1,'osc:triangle':.1,'osc:sub':.22,'osc:fatsaw':.06,'osc:pluck':.14,'osc:pad':.07,'osc:bell':.12,'osc:acid':.16,'osc:moog':.12,'osc:organ':.06,'osc:strmach':.06},MIXDEF=JSON.stringify({sfg:SFG,inb:INB,osc:OSCG,kg:KG,kb:KB});
 function applyMix(m){if(m.sfg!=null)SFG=m.sfg;Object.assign(INB,m.inb||{});Object.assign(OSCG,m.osc||{});Object.assign(KG,m.kg||{});for(const k in (m.kb||{}))KB[k]=Object.assign(KB[k]||{},m.kb[k])}
 try{const m=localStorage.getItem('novaloop:mix');if(m)applyMix(JSON.parse(m))}catch(e){}
 const PARTS=['INTRO','VERSE','PRE-CHORUS','CHORUS','BRIDGE','OUTRO'],PNEW=()=>({pats:Array.from({length:8},()=>[[],[],[],[],[]]),order:[],lanes:[{instr:''},{instr:'acoustic_bass',oct:0},{instr:'electric_piano_1',oct:0,ch:'triad',vo:'close'},{instr:'acoustic_grand_piano',oct:0},{instr:'violin',oct:0}]});
 // patterns saved or imported with four lanes get an empty fifth one (MELODY 2)
 function pad(){S.parts.forEach(p=>p.pats.forEach(a=>{while(a.length<5)a.push([])}))}
 const lane=(n,t,c,base)=>({n,t,c,base,vol:.8,mute:false});
-const LISTS=[[],BASSL,KEYL,KEYL,KEYL];
 const shown=()=>S.lanes.slice(0,S.x2?5:4);
 let S={bpm:100,swing:0,key:0,scale:'major',kit:1,song:[],parts:PARTS.map(PNEW),lanes:[
  lane('DRUMS','d','var(--accent2)',0),
@@ -177,14 +176,18 @@ function drum(n,v,t){const b=buf[n];if(!b)return;const s=ctx.createBufferSource(
 // built-in synths: oscillators -> low-pass filter -> volume envelope
 function synth(i,q,m,v,t,d){const hz=440*2**((m-69)/12),n=q.slice(4),g=ctx.createGain(),f=ctx.createBiquadFilter(),oe=OENV[q]||[.01,.21],pk=v/127*(OSCG[q]||.1),off=t+Math.max(d,oe[0]),end=t+d+oe[1]*2+.3;
  const osc=(type,fr,cents,dest)=>{const o=ctx.createOscillator();o.type=type;o.frequency.value=fr;if(cents)o.detune.value=cents;o.connect(dest||f);o.start(t);o.stop(end);return o};
- f.type='lowpass';f.frequency.value={sub:900,fatsaw:3000,pad:1200,bell:9000}[n]||3500;
+ f.type='lowpass';f.frequency.value={sub:900,fatsaw:3000,pad:1200,bell:9000,moog:2800,acid:3500}[n]||3500;
  if(n=='fatsaw')[-14,0,14].forEach(c=>osc('sawtooth',hz,c));
  else if(n=='pad'){osc('sawtooth',hz,-8);osc('sawtooth',hz,8)}
  else if(n=='sub'){osc('sine',hz);osc('triangle',hz)}
  else if(n=='pluck'){f.frequency.setValueAtTime(5000,t);f.frequency.setTargetAtTime(300,t,.08);osc('sawtooth',hz)}
+ else if(n=='acid'){f.Q.value=14;f.frequency.setValueAtTime(3500,t);f.frequency.setTargetAtTime(250,t,.09);osc('sawtooth',hz)}
+ else if(n=='moog'){f.Q.value=5;f.frequency.setValueAtTime(2800,t);f.frequency.setTargetAtTime(450,t,.22);osc('sawtooth',hz,-5);osc('sawtooth',hz,5);osc('square',hz/2)}
+ else if(n=='organ'){f.frequency.value=9000;[[1,1],[2,.8],[3,.6],[4,.4],[6,.3],[8,.2]].forEach(h=>{const x=ctx.createGain();x.gain.value=h[1]/3.3;x.connect(f);osc('sine',hz*h[0],0,x)})}
+ else if(n=='strmach'){f.frequency.value=2200;const l=ctx.createOscillator(),lg=ctx.createGain();l.frequency.value=.6;lg.gain.value=9;l.connect(lg);[-10,0,10].forEach(c=>lg.connect(osc('sawtooth',hz,c).detune));l.start(t);l.stop(end)}
  else if(n=='bell'){const c=osc('sine',hz),x=ctx.createGain();x.gain.setValueAtTime(hz*2,t);x.gain.setTargetAtTime(hz*.1,t,.35);osc('sine',hz*3.5,0,x);x.connect(c.frequency)}
  else osc(n,hz);
- g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk,t+oe[0]);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(n=='organ'?pk*1.6:pk,t+oe[0]);if(n=='organ')g.gain.setTargetAtTime(pk,t+oe[0],.02);
  if(n=='pluck'||n=='bell')g.gain.setTargetAtTime(0,t+oe[0],n=='bell'?.6:.25);
  g.gain.setTargetAtTime(0,off,oe[1]/3);f.connect(g);g.connect(bus[i])}
 function voice(i,m,v,t,d,qo){const q=qo||I(i);
@@ -334,7 +337,7 @@ $('tpl').onclick=()=>{if(S.song.length&&!confirm('Replace the song order with th
 $('psong').onclick=()=>{if(playing){stop();return}const p=buildPlan('song');if(!p.length)return setSt('ADD PARTS TO THE SONG FIRST · EACH PART NEEDS A PLAY ORDER');playMode='song';planA=p;play(false)};
 // ---- MIDI export (drum track carries the kit number as its Program Change)
 const SYNTH_URL='/novasynth/',PPQ=480;
-const GMP={acoustic_bass:32,electric_bass_finger:33,synth_bass_1:38,slap_bass_1:36,electric_piano_1:4,acoustic_grand_piano:0,pad_2_warm:89,string_ensemble_1:48,acoustic_guitar_nylon:24,choir_aahs:52,vibraphone:11,marimba:12,flute:73,music_box:10,'osc:sawtooth':85,fretless_bass:35,electric_bass_pick:34,synth_bass_2:39,electric_piano_2:5,drawbar_organ:16,electric_guitar_clean:27,pad_3_polysynth:90,synth_brass_1:62,lead_2_sawtooth:81,overdriven_guitar:29,clarinet:71,trumpet:56,kalimba:108,steel_drums:114,violin:40,'osc:sub':87,'osc:fatsaw':83,'osc:pluck':46,'osc:pad':95,'osc:bell':14,'osc:square':80,'osc:triangle':79};
+const GMP={acoustic_bass:32,electric_bass_finger:33,synth_bass_1:38,slap_bass_1:36,electric_piano_1:4,acoustic_grand_piano:0,pad_2_warm:89,string_ensemble_1:48,acoustic_guitar_nylon:24,choir_aahs:52,vibraphone:11,marimba:12,flute:73,music_box:10,'osc:sawtooth':85,fretless_bass:35,electric_bass_pick:34,synth_bass_2:39,electric_piano_2:5,drawbar_organ:16,electric_guitar_clean:27,pad_3_polysynth:90,synth_brass_1:62,lead_2_sawtooth:81,overdriven_guitar:29,clarinet:71,trumpet:56,kalimba:108,steel_drums:114,violin:40,'osc:sub':87,'osc:fatsaw':83,'osc:pluck':46,'osc:pad':95,'osc:bell':14,'osc:acid':86,'osc:moog':82,'osc:organ':18,'osc:strmach':50,'osc:square':80,'osc:triangle':79};
 const vlq=n=>{const b=[n&127];while(n>>=7)b.unshift((n&127)|128);return b};
 const meta=(t,a)=>[255,t].concat(vlq(a.length),a),SFK=[0,-5,2,-3,4,-1,6,1,-4,3,-2,5]; // SFK: key-signature sharps/flats for each major key
 function mtrk(ev,end){ev.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let t=0,o=[];ev.forEach(e=>{o=o.concat(vlq(e[0]-t),e[2]);t=e[0]});o=o.concat(vlq(Math.max(0,end-t)),[255,47,0]);const n=o.length;return [77,84,114,107,n>>>24&255,n>>16&255,n>>8&255,n&255].concat(o)}
@@ -370,7 +373,7 @@ function comeBack(){if(!away)return;away=false;if(ctx&&ctx.state!='running')ctx.
 document.addEventListener('visibilitychange',()=>{document.hidden?leave():comeBack()});
 addEventListener('focus',comeBack);
 // ---- MIX TUNING panel: adjust levels live, remembered in this browser, copy the numbers to share
-const MIXT=[['osc:sawtooth','SAW SYNTH'],['osc:square','SQUARE SYNTH'],['osc:triangle','SOFT SYNTH'],['osc:sub','SUB SYNTH'],['osc:fatsaw','FAT SAW'],['osc:pluck','PLUCK SYNTH'],['osc:pad','SOFT PAD'],['osc:bell','FM BELL']],fx=v=>(+v).toFixed(2),rd=v=>+(+v).toFixed(3);
+const MIXT=[['osc:sawtooth','SAW SYNTH'],['osc:square','SQUARE SYNTH'],['osc:triangle','SOFT SYNTH'],['osc:sub','SUB SYNTH'],['osc:fatsaw','FAT SAW'],['osc:pluck','PLUCK SYNTH'],['osc:pad','SOFT PAD'],['osc:bell','FM BELL'],['osc:acid','ACID BASS'],['osc:moog','MOOG BASS'],['osc:strmach','STRING MACHINE'],['osc:organ','TONEWHEEL ORGAN']],fx=v=>(+v).toFixed(2),rd=v=>+(+v).toFixed(3);
 function mixRow(id,label,val,min,max,step,pv){return '<div class="mixrow"><span class="mixl">'+label+'</span><input type="range" data-id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+val+'"><span class="mixv">'+fx(val)+'</span>'+(pv?'<button class="mixp" data-q="'+pv+'" title="hear it">▶</button>':'')+'</div>'}
 function sfList(){const seen={},a=[];BASSL.concat(KEYL).forEach(x=>{if(x[0].indexOf('osc:')==0||seen[x[0]])return;seen[x[0]]=1;a.push(x)});return a}
 function drawMix(){const k=S.kit,kn=(KITS.find(x=>x[0]==k)||[0,k])[1];let h='<div class="mixh">SYNTH VOICES</div>';
