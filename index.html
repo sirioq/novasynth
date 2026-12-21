@@ -1063,6 +1063,17 @@ function updateDrumKitUI() {
   });
 }
 
+// hi-hat choke: a closed (42) or pedal (44) hat cuts off any open hat (46) that is still ringing
+let openHats = [];
+function chokeOpenHats(time) {
+  openHats = openHats.filter(h => {
+    if (h.time >= time) return true;
+    h.gain.gain.setTargetAtTime(0, time, 0.012);
+    h.src.stop(time + 0.1);
+    return false;
+  });
+}
+
 function playDrumNote(midiNote, velocity, time) {
   if (!drumsLoaded || !drumGainNode) return;
   const playAt = (time !== undefined) ? time : ctx.currentTime;
@@ -1090,6 +1101,13 @@ function playDrumNote(midiNote, velocity, time) {
   src.connect(gain);
   gain.connect(drumGainNode);
   src.start(playAt);
+
+  if (midiNote === 42 || midiNote === 44) chokeOpenHats(playAt);
+  if (midiNote === 46) {
+    const hat = { src, gain, time: playAt };
+    openHats.push(hat);
+    src.onended = () => { openHats = openHats.filter(h => h !== hat); };
+  }
 }
 
 // ─── INSTRUMENT STATE ─────────────────────────────────────────────────────────

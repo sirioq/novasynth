@@ -167,7 +167,10 @@ function unlockAudio(){try{if(navigator.audioSession)navigator.audioSession.type
   const a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));a.loop=true;window._sil=a;const pr=a.play();if(pr&&pr.catch)pr.catch(()=>{})}catch(e){}}
 addEventListener('error',e=>setSt('ERROR: '+e.message));
 function makeIR(c){const n=Math.floor(c.sampleRate*2.4),b=c.createBuffer(2,n,c.sampleRate);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.5)}return b}
-function drum(n,v,t){const b=buf[n];if(!b)return;const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;g.gain.value=v/127*(DG[n]||.5)*(KG[S.kit]||1)*((KB[S.kit]||{})[n]||1);s.connect(g);g.connect(bus[0]);s.start(t)}
+// hi-hat choke: a closed (42) or pedal (44) hat cuts off any open hat (46) that is still ringing
+let openHats=[];
+function choke(t){openHats=openHats.filter(h=>{if(h.t>=t)return true;h.g.gain.setTargetAtTime(0,t,.012);h.s.stop(t+.1);return false})}
+function drum(n,v,t){const b=buf[n];if(!b)return;const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;g.gain.value=v/127*(DG[n]||.5)*(KG[S.kit]||1)*((KB[S.kit]||{})[n]||1);s.connect(g);g.connect(bus[0]);s.start(t);if(n==42||n==44)choke(t);if(n==46){const h={s,g,t};openHats.push(h);s.onended=()=>{openHats=openHats.filter(x=>x!=h)}}}
 // built-in synths: oscillators -> low-pass filter -> volume envelope
 function synth(i,q,m,v,t,d){const hz=440*2**((m-69)/12),n=q.slice(4),g=ctx.createGain(),f=ctx.createBiquadFilter(),oe=OENV[q]||[.01,.21],pk=v/127*(OSCG[q]||.1),off=t+Math.max(d,oe[0]),end=t+d+oe[1]*2+.3;
  const osc=(type,fr,cents,dest)=>{const o=ctx.createOscillator();o.type=type;o.frequency.value=fr;if(cents)o.detune.value=cents;o.connect(dest||f);o.start(t);o.stop(end);return o};
