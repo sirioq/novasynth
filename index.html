@@ -937,8 +937,54 @@ function novaSynthVoice(q,m,t,vin,d){const oscs=[];const hz=440*2**((m-69)/12),n
 function makeNovaSynth(id) { return { play: (note, when, o) => novaSynthVoice(id, note, when || ctx.currentTime, (o && o.gain) || 1, (o && o.duration) || 1) }; }
 function sfLoad(id) {
   if (id.startsWith('osc:')) return Promise.resolve(makeNovaSynth(id));
+  if (id.startsWith('my:')) return Promise.resolve(makeMySound(id));
   return Soundfont.instrument(ctx, id, { soundfont: 'MusyngKite', gain: 1.0, destination: filterNode });
 }
+
+// ─── NOVA LAB SOUNDS ──────────────────────────────────────────────────────────
+// Sounds saved in Nova Lab (this browser's list plus the repo's mysounds.json) appear under MY SOUNDS.
+const MYS = {};
+INSTRUMENT_DB['MY SOUNDS'] = [];
+for (const k of Object.keys(INSTRUMENT_DB)) { if (k !== 'OSCILLATOR' && k !== 'MY SOUNDS') { const v = INSTRUMENT_DB[k]; delete INSTRUMENT_DB[k]; INSTRUMENT_DB[k] = v; } }
+function myDB() { const a = INSTRUMENT_DB['MY SOUNDS']; a.length = 0; Object.keys(MYS).sort().forEach(n => a.push({ id: 'my:' + n, label: n.toUpperCase() })); }
+function myAdd(o, over) { for (const k in o) if (o[k] && o[k].o1 && (over || !MYS[k])) MYS[k] = o[k]; myDB(); }
+try { myAdd(JSON.parse(localStorage.getItem('novalab:sounds') || '{}'), true); } catch (e) {}
+(window.fetch?fetch('mysounds.json'):Promise.reject()).then(r => r.ok ? r.json() : null).then(o => { if (o) myAdd(o, false); }).catch(() => {});
+let novaInfo = null;
+// the JSON note Nova Loop writes into its MIDI files (which lane uses which Nova Lab sound, plus a copy of each patch)
+function novaNote(bytes) {
+  const t = 'NOVALOOP {';
+  for (let i = 0; i + t.length <= bytes.length; i++) {
+    let k = 0; while (k < t.length && bytes[i + k] === t.charCodeAt(k)) k++;
+    if (k < t.length) continue;
+    let d = 0, j = i + 9;
+    for (; j < bytes.length; j++) { const c = bytes[j]; if (c === 123) d++; else if (c === 125 && --d === 0) break; }
+    try { return JSON.parse(String.fromCharCode.apply(null, bytes.subarray(i + 9, j + 1))); } catch (e) { return null; }
+  }
+  return null;
+}
+function novaMyId(ch) { const n = novaInfo && novaInfo.my && novaInfo.my[ch + 1]; return n && MYS[n] ? 'my:' + n : null; }
+// ---- Nova Lab sounds: plays one note of a patch saved in Nova Lab (same engine as novalab.html, without its effects)
+function patchVoice(ctx,dest,p,m,vel,t,d,gain){
+ const hz=440*2**((m-69)/12),os=[],pit=[],g=ctx.createGain(),tr=ctx.createGain(),f=ctx.createBiquadFilter();
+ const mk=(type,fr,cents,lvl)=>{const o=ctx.createOscillator(),x=ctx.createGain();o.type=type;o.frequency.value=fr;o.detune.value=cents;x.gain.value=lvl;o.connect(x);x.connect(f);o.start(t);os.push(o);pit.push(o);return o};
+ const o1=mk(p.o1.t,hz*2**p.o1.oct,p.o1.det,1);
+ if(p.o2.mix>0)mk(p.o2.t,hz*2**p.o2.oct,p.o2.det,p.o2.mix);
+ if(p.sub>0)mk('sine',hz/2,0,p.sub);
+ if(p.noise>0){if(!ctx._nb){const b=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;ctx._nb=b}const s=ctx.createBufferSource(),x=ctx.createGain();s.buffer=ctx._nb;s.loop=true;x.gain.value=p.noise*.6;s.connect(x);x.connect(f);s.start(t);os.push(s)}
+ if(p.fm.amt>0){const md=ctx.createOscillator(),mgn=ctx.createGain();md.frequency.value=hz*p.fm.ratio;mgn.gain.setValueAtTime(hz*p.fm.amt*2,t);mgn.gain.setTargetAtTime(hz*p.fm.amt*.15,t,p.fm.dec);md.connect(mgn);mgn.connect(o1.frequency);md.start(t);os.push(md)}
+ f.type=p.fl.t;f.Q.value=p.fl.res;f.frequency.setValueAtTime(Math.min(p.fl.cut*2**p.fl.env,18000),t);f.frequency.setTargetAtTime(p.fl.cut,t,p.fl.dec/3+.001);
+ if(p.lfo.pit||p.lfo.flt||p.lfo.amp){
+  const l=ctx.createOscillator();l.frequency.value=p.lfo.rate;l.start(t);os.push(l);
+  const to=(amt,dst)=>{if(!amt)return;const x=ctx.createGain();x.gain.value=amt;l.connect(x);x.connect(dst)};
+  pit.forEach(o=>to(p.lfo.pit,o.detune));to(p.lfo.flt*1200,f.detune);tr.gain.value=1-p.lfo.amp/2;to(p.lfo.amp/2,tr.gain);
+ }else tr.gain.value=1;
+ const pk=(.25+.75*vel)*gain;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk,t+p.amp.a);g.gain.setTargetAtTime(pk*p.amp.s,t+p.amp.a,p.amp.d/3);
+ f.connect(g);g.connect(tr);tr.connect(dest);
+ let off=false;const stop=w=>{if(off)return;off=true;w=Math.max(w||ctx.currentTime,t);g.gain.cancelScheduledValues(w);g.gain.setTargetAtTime(0,w,p.amp.r/3);os.forEach(o=>{try{o.stop(w+p.amp.r*2+.3)}catch(e){}})};
+ if(d!=null)stop(t+d);return{stop};
+}
+function makeMySound(id) { return { play: (note, when, o) => { const p = MYS[id.slice(3)]; if (!p) return { stop() {} }; return patchVoice(ctx, filterNode, p, note, 1, when || ctx.currentTime, (o && o.duration) || 1, ((o && o.gain) || 1) * 0.04); } }; }
 
 function getCatForInstr(id) {
   for (const [cat, items] of Object.entries(INSTRUMENT_DB)) {
@@ -2164,6 +2210,8 @@ function loadMidiFile(file) {
       const bytes = new Uint8Array(ev.target.result);
       midiData = new MidiClass(bytes);
       novaFile = isNovaLoopFile(bytes);
+      novaInfo = novaFile ? novaNote(bytes) : null;
+      if (novaInfo && novaInfo.mys) myAdd(novaInfo.mys, false);
       document.getElementById('midi-file-name').textContent = file.name.toUpperCase();
       document.getElementById('midi-play').disabled = true;
       document.getElementById('midi-stop').disabled = false;
@@ -2195,6 +2243,15 @@ function loadMidiFile(file) {
   })(0);
 })();
 
+// A sound sent from Nova Lab (OPEN IN NOVASYNTH) becomes the current instrument.
+window.addEventListener('load', () => {
+  let h; try { h = JSON.parse(localStorage.getItem('novalab:handoff') || 'null'); } catch (e) {}
+  if (!h || h.target !== 'synth' || !h.patch || !h.patch.o1) return;
+  try { localStorage.removeItem('novalab:handoff'); } catch (e) {}
+  MYS[h.name] = h.patch; myDB();
+  selectInstrument('my:' + h.name, h.name.toUpperCase());
+});
+
 // ── Track list ────────────────────────────────────────────────────────────────
 function buildTrackList() {
   midiTracks = [];
@@ -2202,7 +2259,7 @@ function buildTrackList() {
     if (!track.notes.length) return;
     const programNum = track.instrument ? track.instrument.number : 0;
     const channel    = track.channel !== undefined ? track.channel : i;
-    const instrId    = (novaFile && channel !== 9 && NS_PROG[programNum]) || gmToInstrId(programNum, channel);
+    const instrId    = (novaFile && channel !== 9 && (novaMyId(channel) || NS_PROG[programNum])) || gmToInstrId(programNum, channel);
 
     // For drum tracks, detect the best matching kit from the MIDI file's program/bank data
     const drumKitId  = (instrId === '__drums__') ? detectDrumKitId(track) : null;

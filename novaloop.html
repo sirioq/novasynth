@@ -116,7 +116,10 @@ const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const BASSG=[['SYNTHS',[['osc:sub','SUB SYNTH'],['osc:sawtooth','SAW SYNTH'],['osc:fatsaw','FAT SAW'],['osc:square','SQUARE SYNTH'],['osc:pluck','PLUCK SYNTH'],['osc:acid','ACID BASS'],['osc:moog','MOOG BASS']]],['ELECTRIC & ACOUSTIC',[['electric_bass_finger','FINGER BASS'],['electric_bass_pick','PICK BASS'],['fretless_bass','FRETLESS BASS'],['slap_bass_1','SLAP BASS'],['acoustic_bass','ACOUSTIC BASS']]],['SYNTH BASS SAMPLES',[['synth_bass_1','SYNTH BASS'],['synth_bass_2','SYNTH BASS 2']]]];
 const KEYG=[['SYNTHS',[['osc:triangle','SOFT SYNTH'],['osc:sawtooth','SAW SYNTH'],['osc:fatsaw','FAT SAW'],['osc:square','SQUARE SYNTH'],['osc:pluck','PLUCK SYNTH'],['osc:pad','SOFT PAD'],['osc:bell','FM BELL'],['osc:strmach','STRING MACHINE'],['osc:organ','TONEWHEEL ORGAN']]],['PIANOS & ORGAN',[['acoustic_grand_piano','PIANO'],['electric_piano_1','E-PIANO'],['electric_piano_2','E-PIANO 2'],['drawbar_organ','ORGAN']]],['GUITARS',[['acoustic_guitar_nylon','NYLON GUITAR'],['electric_guitar_clean','CLEAN GUITAR'],['overdriven_guitar','DRIVE GUITAR']]],['PADS, STRINGS & CHOIR',[['pad_2_warm','WARM PAD'],['pad_3_polysynth','POLY PAD'],['string_ensemble_1','STRINGS'],['violin','VIOLIN'],['choir_aahs','CHOIR']]],['BRASS, WIND & LEAD',[['synth_brass_1','SYNTH BRASS'],['trumpet','TRUMPET'],['clarinet','CLARINET'],['flute','FLUTE'],['lead_2_sawtooth','SAW LEAD']]],['MALLETS & BELLS',[['vibraphone','VIBES'],['marimba','MARIMBA'],['kalimba','KALIMBA'],['steel_drums','STEEL DRUMS'],['music_box','MUSIC BOX']]]];
 const flat=g=>g.reduce((a,x)=>a.concat(x[1]),[]),BASSL=flat(BASSG),KEYL=flat(KEYG);
-const instrOpts=(i,sel)=>(i==1?BASSG:KEYG).map(g=>'<optgroup label="'+g[0]+'">'+g[1].map(x=>'<option value="'+x[0]+'"'+(x[0]==sel?' selected':'')+'>'+x[1]+'</option>').join('')+'</optgroup>').join('');
+const escH=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),
+ // sounds made in Nova Lab: MYS = name -> patch (library = this browser's saved list + the repo's mysounds.json)
+ MYS={},myGroup=()=>Object.keys(MYS).length?[['MY SOUNDS (NOVA LAB)',Object.keys(MYS).sort().map(n=>['my:'+n,n.toUpperCase()])]]:[],
+ instrOpts=(i,sel)=>(i==1?BASSG:KEYG).concat(myGroup()).map(g=>'<optgroup label="'+g[0]+'">'+g[1].map(x=>'<option value="'+escH(x[0])+'"'+(x[0]==sel?' selected':'')+'>'+escH(x[1])+'</option>').join('')+'</optgroup>').join('');
 let KB={1:{36:1.5},49:{36:1.95}},SFG=2.5,INB={violin:1.3,flute:1.8,acoustic_grand_piano:1.3,vibraphone:1.3,marimba:1.3,music_box:1.5,choir_aahs:1.3,pad_2_warm:1.3,string_ensemble_1:1.3,acoustic_guitar_nylon:1.3},MD={violin:.35,flute:.35,pad_2_warm:.9,string_ensemble_1:.7,choir_aahs:.8,vibraphone:.4,music_box:.3},
  ENV={violin:[.08,.1,.9,.35],pad_2_warm:[.45,.4,.85,1.4],string_ensemble_1:[.25,.3,.9,.9],choir_aahs:[.3,.3,.9,1],flute:[.07,.1,.9,.4],vibraphone:[.01,.3,.7,1.2],music_box:[.005,.3,.6,.8],marimba:[.005,.2,.6,.4],electric_piano_1:[.01,.3,.75,.6],acoustic_grand_piano:[.005,.3,.75,.6],acoustic_guitar_nylon:[.005,.2,.7,.4]}, // ENV = [attack,decay,sustain,release] per soundfont instrument
  OENV={'osc:triangle':[.05,1],'osc:sub':[.01,.15],'osc:pluck':[.003,.3],'osc:pad':[.4,1.2],'osc:bell':[.003,1.2],'osc:acid':[.005,.08],'osc:moog':[.01,.15],'osc:organ':[.004,.06],'osc:strmach':[.25,.7]}, // synth voices: [attack, release]; default [.01,.21]
@@ -142,9 +145,34 @@ S.lanes.forEach((l,i)=>{Object.defineProperty(l,'notes',{get:()=>S.parts[cpi].pa
 const K=()=>S.key+kshift,M=i=>pmute?!!pmute[i]:!!S.lanes[i].mute;
 S.lanes[2].rev=.3;S.lanes[3].rev=.2;S.lanes[4].rev=.2;
 const eff=i=>(i==4&&!S.x2)||M(i)||(solo.some(Boolean)&&!solo[i]),enc=()=>btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+// ---- Nova Lab sounds: plays one note of a patch saved in Nova Lab (same engine as novalab.html, without its effects)
+function patchVoice(ctx,dest,p,m,vel,t,d,gain){
+ const hz=440*2**((m-69)/12),os=[],pit=[],g=ctx.createGain(),tr=ctx.createGain(),f=ctx.createBiquadFilter();
+ const mk=(type,fr,cents,lvl)=>{const o=ctx.createOscillator(),x=ctx.createGain();o.type=type;o.frequency.value=fr;o.detune.value=cents;x.gain.value=lvl;o.connect(x);x.connect(f);o.start(t);os.push(o);pit.push(o);return o};
+ const o1=mk(p.o1.t,hz*2**p.o1.oct,p.o1.det,1);
+ if(p.o2.mix>0)mk(p.o2.t,hz*2**p.o2.oct,p.o2.det,p.o2.mix);
+ if(p.sub>0)mk('sine',hz/2,0,p.sub);
+ if(p.noise>0){if(!ctx._nb){const b=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;ctx._nb=b}const s=ctx.createBufferSource(),x=ctx.createGain();s.buffer=ctx._nb;s.loop=true;x.gain.value=p.noise*.6;s.connect(x);x.connect(f);s.start(t);os.push(s)}
+ if(p.fm.amt>0){const md=ctx.createOscillator(),mgn=ctx.createGain();md.frequency.value=hz*p.fm.ratio;mgn.gain.setValueAtTime(hz*p.fm.amt*2,t);mgn.gain.setTargetAtTime(hz*p.fm.amt*.15,t,p.fm.dec);md.connect(mgn);mgn.connect(o1.frequency);md.start(t);os.push(md)}
+ f.type=p.fl.t;f.Q.value=p.fl.res;f.frequency.setValueAtTime(Math.min(p.fl.cut*2**p.fl.env,18000),t);f.frequency.setTargetAtTime(p.fl.cut,t,p.fl.dec/3+.001);
+ if(p.lfo.pit||p.lfo.flt||p.lfo.amp){
+  const l=ctx.createOscillator();l.frequency.value=p.lfo.rate;l.start(t);os.push(l);
+  const to=(amt,dst)=>{if(!amt)return;const x=ctx.createGain();x.gain.value=amt;l.connect(x);x.connect(dst)};
+  pit.forEach(o=>to(p.lfo.pit,o.detune));to(p.lfo.flt*1200,f.detune);tr.gain.value=1-p.lfo.amp/2;to(p.lfo.amp/2,tr.gain);
+ }else tr.gain.value=1;
+ const pk=(.25+.75*vel)*gain;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk,t+p.amp.a);g.gain.setTargetAtTime(pk*p.amp.s,t+p.amp.a,p.amp.d/3);
+ f.connect(g);g.connect(tr);tr.connect(dest);
+ let off=false;const stop=w=>{if(off)return;off=true;w=Math.max(w||ctx.currentTime,t);g.gain.cancelScheduledValues(w);g.gain.setTargetAtTime(0,w,p.amp.r/3);os.forEach(o=>{try{o.stop(w+p.amp.r*2+.3)}catch(e){}})};
+ if(d!=null)stop(t+d);return{stop};
+}
+function myMerge(o,over){for(const k in o)if(o[k]&&o[k].o1&&(over||!MYS[k]))MYS[k]=o[k]}
+function refreshMy(){document.querySelectorAll('.lane').forEach((d,i)=>{const sl=d.querySelector('.in');if(sl&&i>0)sl.innerHTML=instrOpts(i,S.lanes[i].instr)});try{drawOrder()}catch(e){}}
+// a song carries a copy of every Nova Lab sound it uses (S.mys), so it still plays if the sound is later changed or deleted
+let embMys={};
+Object.defineProperty(S,'mys',{enumerable:true,get(){const r={},add=q=>{if(q&&q.startsWith('my:')){const n=q.slice(3),p=MYS[n]||embMys[n];if(p)r[n]=p}};S.parts.forEach(pt=>{pt.lanes.forEach(l=>add(l.instr));pt.order.forEach(o=>(o.ins||[]).forEach(add))});return r},set(v){embMys=v||{}}});
 function adopt(x){['bpm','swing','key','scale','kit'].forEach(k=>x[k]!=null&&(S[k]=x[k]));
  S.parts=x.parts.map(pt=>{const d=PNEW();return{pats:pt.pats&&pt.pats.length==8?pt.pats:d.pats,order:pt.order||[],lanes:d.lanes.map((l,i)=>Object.assign({},l,(pt.lanes||[])[i]||{}))}});S.song=x.song||[];S.x2=!!x.x2;pad();
- (x.lanes||[]).forEach((l,i)=>{const L=S.lanes[i];if(!L)return;if(l.vol!=null)L.vol=l.vol;if(l.mute!=null)L.mute=l.mute;if(l.rev!=null)L.rev=l.rev})}
+ (x.lanes||[]).forEach((l,i)=>{const L=S.lanes[i];if(!L)return;if(l.vol!=null)L.vol=l.vol;if(l.mute!=null)L.mute=l.mute;if(l.rev!=null)L.rev=l.rev});S.mys=x.mys||{};myMerge(S.mys,false);refreshMy()}
 
 let ctx,bus=[],buf={},SFC={},held={},solo=[0,0,0,0,0],sends=[],tap=null,wav=null,sch=[],playing=false,rec=false,tick=0,nextT=0,countIn=0,timer,arm=0,undo=[],pre=null,lastPh=-1,saveT,bar=0,wasCi=false,clip=null,pclip=null,away=false;
 const $=id=>document.getElementById(id);
@@ -192,6 +220,7 @@ function synth(i,q,m,v,t,d){const hz=440*2**((m-69)/12),n=q.slice(4),g=ctx.creat
  g.gain.setTargetAtTime(0,off,oe[1]/3);f.connect(g);g.connect(bus[i])}
 function voice(i,m,v,t,d,qo){const q=qo||I(i);
  if(q.startsWith('osc:'))synth(i,q,m,v,t,d);
+ else if(q.startsWith('my:')){const p=MYS[q.slice(3)];if(p)try{patchVoice(ctx,bus[i],p,m,v/127,t,d,.12)}catch(e){}}
  else{const f=SFC[i+q];if(f&&f.play)f.play(m,t,{gain:v/127*SFG*(INB[q]||1),duration:Math.max(d,MD[q]||0),adsr:ENV[q]})}}
 function click(t,a){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=a?1500:1000;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.06)}
 function pump(){const sd=60/S.bpm/4;
@@ -204,7 +233,7 @@ function pump(){const sd=60/S.bpm/4;
 async function loadKit(){const k=S.kit;buf={};drawAll();setSt('LOADING KIT…');
  await Promise.all(DR.map(async r=>{try{const res=await fetch(BASE+k+'/'+r[0]+'.wav');if(!res.ok)return;const b=await dec(await res.arrayBuffer());if(k==S.kit)buf[r[0]]=b}catch(e){}}));
  if(k==S.kit){drawAll();setSt('READY')}}
-function ld(i,name){if(!name||name.startsWith('osc:')||SFC[i+name])return;SFC[i+name]=1;setSt('LOADING '+name.toUpperCase().replace(/_/g,' ')+'…');
+function ld(i,name){if(!name||name.startsWith('osc:')||name.startsWith('my:')||SFC[i+name])return;SFC[i+name]=1;setSt('LOADING '+name.toUpperCase().replace(/_/g,' ')+'…');
  Soundfont.instrument(ctx,name,{soundfont:'MusyngKite',destination:bus[i]}).then(x=>{SFC[i+name]=x;setSt('READY')}).catch(()=>{delete SFC[i+name];setSt('COULD NOT LOAD '+name.toUpperCase())})}
 function loadInstr(i){if(i==4&&!S.x2)return;S.parts.forEach(pt=>{ld(i,pt.lanes[i].instr);pt.order.forEach(o=>{if(o.ins&&o.ins[i])ld(i,o.ins[i])})})}
 function setSt(t){$('st').textContent=t}
@@ -346,7 +375,7 @@ function mpitch(i,d,x){return Math.max(0,Math.min(127,S.lanes[i].base+x.key+12*x
 // bars: one entry per bar of the song, as built by buildPlan(): {cp: part, pat: pattern, ks: key shift, mute: [4 flags]}
 function midiBytes(bars){const sd=PPQ/4,ev=S.lanes.map(()=>[]),last=[];let notes=0;
  bars.forEach((b,bn)=>{const pt=S.parts[b.cp],pat=pt.pats[b.pat],ks=b.ks||0;
-  S.lanes.forEach((L,i)=>{if(L.t=='d'||(i==4&&!S.x2))return;if((b.mute&&b.mute[i])||!(pat[i]||[]).length)return;const q=(b.ins&&b.ins[i])||pt.lanes[i].instr,g=i==1&&/^osc:(sawtooth|square|triangle)$/.test(q)?38:(GMP[q]!=null?GMP[q]:0);if(last[i]!==g){last[i]=g;ev[i].push([bn*16*sd,1,[0xC0|(i-1),g]])}});
+  S.lanes.forEach((L,i)=>{if(L.t=='d'||(i==4&&!S.x2))return;if((b.mute&&b.mute[i])||!(pat[i]||[]).length)return;const q=(b.ins&&b.ins[i])||pt.lanes[i].instr,g=i==1&&/^osc:(sawtooth|square|triangle)$/.test(q)?38:(GMP[q]!=null?GMP[q]:(q.startsWith('my:')?80:0));if(last[i]!==g){last[i]=g;ev[i].push([bn*16*sd,1,[0xC0|(i-1),g]])}});
   S.lanes.forEach((L,i)=>{if((i==4&&!S.x2)||(b.mute&&b.mute[i]))return;const cfg=i==2?pt.lanes[2]:{},kx={key:S.key+ks,oct:(b.oct&&b.oct[i]!=null)?b.oct[i]:(pt.lanes[i].oct||0)};(pat[i]||[]).forEach(n=>{
    const on=(bn*16+n.s)*sd+(n.s%2?Math.round(S.swing*.33*sd):0),ch=L.t=='d'?9:i-1,pits=L.t=='d'?[n.p]:chordDegrees(cfg,n.p).map(g=>mpitch(i,g,kx)),len=L.t=='d'?Math.round(sd/2):Math.max(1,Math.round((n.l||1)*sd*.95)),v=Math.max(1,Math.min(127,n.v||100));
    pits.forEach(pit=>ev[i].push([on,2,[0x90|ch,pit,v]],[on+len,0,[0x80|ch,pit,0]]));notes++})})});
@@ -354,7 +383,8 @@ function midiBytes(bars){const sd=PPQ/4,ev=S.lanes.map(()=>[]),last=[];let notes
  const end=bars.length*16*sd;
  ev[0].push([0,1,[0xC9,S.kit]]);
  const b0=bars[0],pt0=S.parts[b0.cp],k0=(((S.key+(b0.ks||0))%12)+12)%12,minor=S.scale=='minor',sf=SFK[minor?(k0+3)%12:k0];
- const note='NOVALOOP '+JSON.stringify({k:k0,sc:S.scale,o:[1,2,3,4].map(i=>(b0.oct&&b0.oct[i]!=null)?b0.oct[i]:(pt0.lanes[i].oct||0)),ch:pt0.lanes[2].ch||'single',vo:pt0.lanes[2].vo||'close',sw:S.swing});
+ const myM={},myP={};S.lanes.forEach((L,i)=>{if(i<1)return;const q=(b0.ins&&b0.ins[i])||pt0.lanes[i].instr;if(q.startsWith('my:')&&MYS[q.slice(3)]){myM[i]=q.slice(3);myP[q.slice(3)]=MYS[q.slice(3)]}});
+ const note='NOVALOOP '+JSON.stringify({my:myM,mys:myP,k:k0,sc:S.scale,o:[1,2,3,4].map(i=>(b0.oct&&b0.oct[i]!=null)?b0.oct[i]:(pt0.lanes[i].oct||0)),ch:pt0.lanes[2].ch||'single',vo:pt0.lanes[2].vo||'close',sw:S.swing});
  const tempo=Math.round(6e7/S.bpm),tr=[mtrk([[0,0,mname('NOVA LOOP')],[0,0,meta(81,[tempo>>16&255,tempo>>8&255,tempo&255])],[0,0,meta(89,[sf&255,minor?1:0])],[0,0,meta(1,[...note].map(c=>c.charCodeAt(0)&127))]],end)];let nt=1;
  S.lanes.forEach((L,i)=>{if(ev[i].some(e=>e[1]==2)){const cn=i==0?9:i-1;ev[i].push([0,0,mname(L.n)],[0,1,[0xB0|cn,7,Math.round((L.vol==null?.8:L.vol)*127)]]);if(i)ev[i].push([0,1,[0xB0|cn,91,Math.round((L.rev||0)*127)]]);tr.push(mtrk(ev[i],end));nt++}});
  return new Uint8Array([77,84,104,100,0,0,0,6,0,1,0,nt,PPQ>>8,PPQ&255].concat(...tr))}
@@ -398,7 +428,7 @@ $('mixcopy').onclick=()=>{const ta=$('mixout');ta.select();let ok=false;try{ok=d
 $('mixreset').onclick=()=>{if(!confirm('Reset every level in the mix tuning panel to its default?'))return;Object.keys(KB).forEach(k=>delete KB[k]);Object.keys(INB).forEach(k=>delete INB[k]);applyMix(JSON.parse(MIXDEF));saveMix();drawMix()};
 // ---- record the song as a WAV (real-time capture of the master output)
 function dlBlob(b,name){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click()}
-function pendingLoads(){return !Object.keys(buf).length||buildPlan('song').some(b=>(S.x2?[1,2,3,4]:[1,2,3]).some(i=>{const q=(b.ins&&b.ins[i])||S.parts[b.cp].lanes[i].instr;return !q.startsWith('osc:')&&!(SFC[i+q]&&SFC[i+q].play)}))}
+function pendingLoads(){return !Object.keys(buf).length||buildPlan('song').some(b=>(S.x2?[1,2,3,4]:[1,2,3]).some(i=>{const q=(b.ins&&b.ins[i])||S.parts[b.cp].lanes[i].instr;return !q.startsWith('osc:')&&!q.startsWith('my:')&&!(SFC[i+q]&&SFC[i+q].play)}))}
 function wavUi(){const b=$('xwav');b.textContent=wav?'■ STOP & SAVE WAV':'RECORD SONG AS WAV';b.classList.toggle('on',!!wav)}
 $('xwav').onclick=()=>{if(wav){if(wav.tail)finishWav();else stop();return}
  if(!ctx)return;if(!buildPlan('song').length)return setSt('ADD PARTS TO THE SONG FIRST');if(!ctx.createScriptProcessor)return setSt("THIS BROWSER CAN'T RECORD AUDIO");
@@ -551,7 +581,7 @@ function importMidi(u,name){const mf=parseMidi(u);if(!mf.notes.length){setSt('NO
  const put=(b,i,o)=>{if(b>=nb)return;const k=b+'|'+i+'|'+o.s+'|'+o.p;if(seen[k])return;seen[k]=1;B[b][i].push(o)};
  dr.forEach(x=>{const p=DMAP[x.n];if(p==null)return;const g=Math.round(x.t/sd);put(Math.floor(g/16),0,{s:g%16,p,v:x.v,l:1})});
  const used=[];
- slot.forEach((pt,k)=>{if(!pt)return;const i=k+1,L=S.lanes[i],pref=nat&&nat.o?nat.o[k]:null;L.instr=progInstr(i,mf.prog[pt.c]);used.push(L.n+'='+(pt.name.trim()||'CH'+(pt.c+1)));
+ slot.forEach((pt,k)=>{if(!pt)return;const i=k+1,L=S.lanes[i],pref=nat&&nat.o?nat.o[k]:null;L.instr=progInstr(i,mf.prog[pt.c]);if(nat&&nat.my&&nat.my[i]){const nn=nat.my[i];if(!MYS[nn]&&nat.mys&&nat.mys[nn]&&nat.mys[nn].o1)MYS[nn]=nat.mys[nn];if(MYS[nn])L.instr='my:'+nn}used.push(L.n+'='+(pt.name.trim()||'CH'+(pt.c+1)));
   const cd=i==2?detectChords(pt.ns,sd,L,pref,nat):null;
   if(cd){L.oct=cd.oct;L.ch=cd.ch;L.vo=cd.vo;used[used.length-1]+=' ('+cd.ch+' '+cd.vo+')';cd.items.forEach(o=>put(Math.floor(o.g/16),i,{s:o.g%16,p:o.p,v:o.v,l:o.l}))}
   else{if(i==2)L.ch='single';const f=fitLane(L,pt.ns,pref);L.oct=f.oct;pt.ns.forEach(x=>{const g=Math.round(x.t/sd);put(Math.floor(g/16),i,{s:g%16,p:f.deg(x.n),v:x.v,l:Math.max(1,Math.min(16,Math.round(x.d/sd)))})})}
@@ -600,6 +630,11 @@ $('go').onclick=async()=>{unlockAudio();$('start').style.display='none';
  $('la').classList.toggle('on',ctx.state=='running');loadKit();S.lanes.forEach((_,i)=>i&&loadInstr(i));
  if(navigator.requestMIDIAccess)navigator.requestMIDIAccess().then(a=>{const hook=()=>{const n=[];a.inputs.forEach(i=>{i.onmidimessage=e=>{const[s,d1,d2]=e.data;if((s&240)==144&&d2)onNote(d1,d2);else if((s&240)==128||(s&240)==144)onOff(d1)};n.push(i.name)});$('lm').classList.toggle('on',n.length>0);if(n.length)setSt('MIDI: '+n.join(', '))};hook();a.onstatechange=hook}).catch(()=>setSt('MIDI BLOCKED · GRID STILL WORKS'));
  else setSt('NO WEB MIDI IN THIS BROWSER · USE CHROME')};
+
+// ---- Nova Lab: load the sound library, then take a sound sent from Nova Lab (OPEN IN NOVALOOP)
+try{myMerge(JSON.parse(localStorage.getItem('novalab:sounds')||'{}'),true)}catch(e){}
+try{const h=JSON.parse(localStorage.getItem('novalab:handoff')||'null');if(h&&h.target=='loop'&&h.patch&&h.patch.o1){localStorage.removeItem('novalab:handoff');MYS[h.name]=h.patch;const i=[1,2,3,4].indexOf(+h.lane)>=0?+h.lane:3;if(i==4)S.x2=true;S.parts[cpi].lanes[i].instr='my:'+h.name;pad();build();drawAll();ui();setSt('NOVA LAB SOUND "'+h.name.toUpperCase()+'" IS ON '+S.lanes[i].n+' IN '+PARTS[cpi])}}catch(e){}
+(window.fetch?fetch('mysounds.json'):Promise.reject()).then(r=>r.ok?r.json():null).then(o=>{if(o){myMerge(o,false);refreshMy()}}).catch(()=>{});
 </script>
 <script data-goatcounter="https://sirioq.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
