@@ -112,6 +112,7 @@ const mg=(a,b)=>{const o=Array.isArray(a)?[]:{};for(const k in a)o[k]=typeof a[k
 // starting points, loosely like the Nova Loop synths
 const START={
 'INIT (plain saw)':{},
+'GRITTY INTRO STAB':{o1:{t:'sine',oct:-1},o2:{mix:0},noise:.04,fm:{amt:3.5,ratio:2,dec:.2},fl:{cut:3000,res:1,env:1,dec:.15},amp:{a:.002,d:.3,s:.35,r:.12},fx:{drive:.8,chor:0,rev:.1}},
 'SHOW ME LOVE ORGAN':{o1:{t:'triangle'},o2:{t:'square',oct:2,det:0,mix:.3},sub:.4,fl:{cut:800,res:1.5,env:4.5,dec:.3},amp:{a:.005,d:1.2,s:.5,r:.25},fx:{drive:.15,chor:.4,rev:.25}},
 'SUB BASS':{o1:{t:'sine'},o2:{t:'triangle',oct:0,mix:.6},fl:{cut:900},amp:{d:.3,s:.8,r:.15}},
 'ACID BASS':{o2:{mix:0},fl:{cut:300,res:14,env:3.5,dec:.12},amp:{d:.2,s:.5,r:.08}},
