@@ -981,7 +981,7 @@ function patchVoice(ctx,dest,p,m,vel,t,d,gain){
  }else tr.gain.value=1;
  const pk=(.25+.75*vel)*gain;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk,t+p.amp.a);g.gain.setTargetAtTime(pk*p.amp.s,t+p.amp.a,p.amp.d/3);
  f.connect(g);g.connect(tr);tr.connect(dest);
- let off=false;const stop=w=>{if(off)return;off=true;w=Math.max(w||ctx.currentTime,t);const x=w-t,a=p.amp.a,lv=x<a?pk*x/a:pk*p.amp.s+pk*(1-p.amp.s)*Math.exp(-(x-a)/(p.amp.d/3));g.gain.cancelScheduledValues(w);g.gain.setValueAtTime(lv,w);g.gain.setTargetAtTime(0,w,p.amp.r/3);os.forEach(o=>{try{o.stop(w+p.amp.r*2+.3)}catch(e){}})};
+ let rt=Infinity;const stop=w=>{w=Math.max(w||ctx.currentTime,t);if(w>=rt)return;rt=w;const x=w-t,a=p.amp.a,lv=x<a?pk*x/a:pk*p.amp.s+pk*(1-p.amp.s)*Math.exp(-(x-a)/(p.amp.d/3));g.gain.cancelScheduledValues(w);g.gain.setValueAtTime(lv,w);g.gain.setTargetAtTime(0,w,p.amp.r/3);os.forEach(o=>{try{o.stop(w+p.amp.r*2+.3)}catch(e){}})};
  if(d!=null)stop(t+d);return{stop};
 }
 function makeMySound(id) { return { play: (note, when, o) => { const p = MYS[id.slice(3)]; if (!p) return { stop() {} }; return patchVoice(ctx, filterNode, p, note, 1, when || ctx.currentTime, (o && o.duration) || 1, ((o && o.gain) || 1) * 0.04); } }; }
