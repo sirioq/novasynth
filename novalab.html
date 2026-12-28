@@ -23,13 +23,13 @@ button.big{font:800 14px Orbitron,sans-serif;letter-spacing:2px;border-color:var
 button.big:active{background:var(--accent2);color:#000}
 button.on{background:var(--accent);color:#000}
 input[type=text]{cursor:text;flex:1;min-width:120px}
-canvas{width:100%;height:90px;display:block;background:#05060c;border:1px solid var(--line);border-radius:8px}
+canvas{width:100%;height:64px;display:block;background:#05060c;border:1px solid var(--line);border-radius:8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
 .ctl{display:flex;flex-direction:column;gap:2px}
 .ctl label{display:flex;justify-content:space-between;color:var(--dim);font-size:12px}
 .ctl label span{color:var(--accent)}
 input[type=range]{width:100%;accent-color:var(--accent)}
-.keys{position:relative;height:110px;touch-action:none;user-select:none;-webkit-user-select:none}
+.keys{position:relative;height:84px;touch-action:none;user-select:none;-webkit-user-select:none}
 .k{position:absolute;top:0;height:100%;border:1px solid #000;border-radius:0 0 6px 6px;background:#dfeaff}
 .k.b{height:62%;background:#10132a;border-color:#000;z-index:2}
 .k.dn{background:var(--accent2)}
@@ -37,14 +37,18 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .chip button{padding:2px 8px;border-radius:10px}
 .hint{color:var(--dim);font-size:12px}
 #st{color:var(--accent3);min-height:18px;margin:4px 0}
+/* the waveform and keyboard stay fixed at the top; only the sections below scroll */
+#top{position:-webkit-sticky;position:sticky;top:0;z-index:10;background:var(--bg);padding:4px 0 0;box-shadow:0 8px 10px -2px var(--bg)}
+#top .panel{margin-bottom:6px;padding:6px 10px}
+@media(max-width:600px){#midiSt{display:none}}
 </style></head><body><main>
 <h1>NOVA <b>LAB</b></h1>
 <div class="sub">invent a sound · play it · save it</div>
 
+<div id="top">
 <div class="panel"><canvas id="scope"></canvas></div>
 
 <div class="panel">
- <h2>PLAY</h2>
  <div class="keys" id="keys"></div>
  <div class="row" style="margin-top:8px">
   <button id="oD">OCT −</button><span id="oV">C3</span><button id="oU">OCT +</button>
@@ -52,6 +56,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
   <label class="hint">TEMPO <input type="range" id="tempo" min="60" max="200" value="130" style="width:90px"> <span id="tv">130</span></label>
   <span class="hint" id="midiSt">keys: A–K / W E T Y U · MIDI keyboard works in Chrome</span>
  </div>
+</div>
 </div>
 
 <div class="panel">
