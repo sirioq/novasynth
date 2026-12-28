@@ -12,7 +12,10 @@ h1{font:800 22px Orbitron,sans-serif;letter-spacing:3px;margin:4px 0 2px;color:v
 h1 b{color:var(--accent2);text-shadow:0 0 12px var(--accent2)}
 .sub{color:var(--dim);margin-bottom:10px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
-.panel h2{font:500 11px Orbitron,sans-serif;letter-spacing:2px;color:var(--accent3);margin:0 0 8px}
+.panel h2{font:500 11px Orbitron,sans-serif;letter-spacing:2px;color:var(--accent3);margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.tg{padding:2px 10px;font-size:11px;border-radius:10px}
+.tg.offb{background:#3a1020;border-color:var(--accent2);color:var(--accent2)}
+.panel.dim .grid{opacity:.35}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 button,select,input[type=text]{background:#161b36;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:inherit;cursor:pointer}
 button:active{background:var(--accent);color:#000}
@@ -45,7 +48,8 @@ input[type=range]{width:100%;accent-color:var(--accent)}
  <div class="keys" id="keys"></div>
  <div class="row" style="margin-top:8px">
   <button id="oD">OCT −</button><span id="oV">C3</span><button id="oU">OCT +</button>
-  <button id="demo">▶ DEMO RIFF</button>
+  <button id="demo">🔁 LOOP DEMO</button>
+  <label class="hint">TEMPO <input type="range" id="tempo" min="60" max="200" value="130" style="width:90px"> <span id="tv">130</span></label>
   <span class="hint" id="midiSt">keys: A–K / W E T Y U · MIDI keyboard works in Chrome</span>
  </div>
 </div>
@@ -55,6 +59,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
  <div class="row">
   <button class="big" id="dice">🎲 DICE</button>
   <button id="mut">MUTATE</button>
+  <button id="allon">ALL STAGES ON</button>
   <label class="hint">WILD <input type="range" id="wild" min="0" max="1" step="0.01" value="0.6" style="width:110px"></label>
  </div>
  <div class="row" style="margin-top:8px">
@@ -115,6 +120,15 @@ const get=(p,o=P)=>p.split('.').reduce((a,k)=>a[k],o);
 const set=(p,v)=>{const k=p.split('.'),l=k.pop();k.reduce((a,x)=>a[x],P)[l]=v};
 
 // ---------- audio ----------
+// Stage switches are for listening only: they bypass a stage without touching its settings and are never saved
+const byp={},LBL={o2:'OSC 2',sn:'SUB + NOISE',fm:'FM',fl:'FILTER',amp:'VOLUME SHAPE',lfo:'WOBBLE',fx:'EFFECTS'};
+const STAGES={'OSC 2':'o2','SUB + NOISE':'sn','FM (METAL & BELLS)':'fm','FILTER':'fl','VOLUME SHAPE':'amp','WOBBLE (LFO)':'lfo','EFFECTS':'fx'};
+function eff(){const p=JSON.parse(JSON.stringify(P));
+ if(byp.o2)p.o2.mix=0;if(byp.sn){p.sub=0;p.noise=0}if(byp.fm)p.fm.amt=0;
+ if(byp.fl){p.fl.t='lowpass';p.fl.cut=18000;p.fl.env=0;p.fl.res=.1}
+ if(byp.amp)Object.assign(p.amp,{a:.005,d:.02,s:1,r:.04});
+ if(byp.lfo)Object.assign(p.lfo,{pit:0,flt:0,amp:0});
+ if(byp.fx)Object.assign(p.fx,{drive:0,chor:0,rev:0});return p}
 let ctx,bus,comp,an,rvG,chG,drv,noiseBuf;
 function init(){
  if(ctx){if(ctx.state!='running')ctx.resume();return}
@@ -132,12 +146,12 @@ function init(){
  fxUpdate();
 }
 function fxUpdate(){
- if(!ctx)return;const k=P.fx.drive*40,c=new Float32Array(512);
+ if(!ctx)return;const E=eff(),k=E.fx.drive*40,c=new Float32Array(512);
  for(let i=0;i<512;i++){const x=i/256-1;c[i]=k?((1+k)*x)/(1+k*Math.abs(x))*(1/(1+k*.02)):x}
- drv.curve=c;rvG.gain.value=P.fx.rev*.8;chG.gain.value=P.fx.chor*.7;bus.gain.value=.3;
+ drv.curve=c;rvG.gain.value=E.fx.rev*.8;chG.gain.value=E.fx.chor*.7;bus.gain.value=.3;
 }
 function start(m,vel){
- init();const p=JSON.parse(JSON.stringify(P)),t=ctx.currentTime+.005,hz=440*2**((m-69)/12),os=[],pitchOs=[];
+ init();const p=eff(),t=ctx.currentTime+.005,hz=440*2**((m-69)/12),os=[],pitchOs=[];
  const g=ctx.createGain(),tr=ctx.createGain(),f=ctx.createBiquadFilter();
  const mk=(type,fr,cents,lvl,pit=true)=>{const o=ctx.createOscillator(),x=ctx.createGain();o.type=type;o.frequency.value=fr;o.detune.value=cents;x.gain.value=lvl;o.connect(x);x.connect(f);o.start(t);os.push(o);if(pit)pitchOs.push(o);return o};
  const o1=mk(p.o1.t,hz*2**p.o1.oct,p.o1.det,1);
@@ -155,7 +169,7 @@ function start(m,vel){
  const pk=.25+.75*vel/127;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk,t+p.amp.a);g.gain.setTargetAtTime(pk*p.amp.s,t+p.amp.a,p.amp.d/3);
  f.connect(g);g.connect(tr);tr.connect(bus);
  let off=false;
- return()=>{if(off)return;off=true;const n=ctx.currentTime;g.gain.cancelScheduledValues(n);g.gain.setTargetAtTime(0,n,p.amp.r/3);os.forEach(o=>{try{o.stop(n+p.amp.r*2+.3)}catch(e){}})};
+ return()=>{if(off)return;off=true;const n=ctx.currentTime,x=n-t,at=p.amp.a,lv=x<at?pk*Math.max(0,x)/at:pk*p.amp.s+pk*(1-p.amp.s)*Math.exp(-(x-at)/(p.amp.d/3));g.gain.cancelScheduledValues(n);g.gain.setValueAtTime(lv,n);g.gain.setTargetAtTime(0,n,p.amp.r/3);os.forEach(o=>{try{o.stop(n+p.amp.r*2+.3)}catch(e){}})};
 }
 
 // ---------- keyboard ----------
@@ -180,15 +194,20 @@ addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||/INPUT|SELECT/
 addEventListener('keyup',e=>{const n=KM[e.key.toLowerCase()];if(n!==undefined)off(base+n)});
 $('oD').onclick=()=>{base=Math.max(24,base-12);drawKeys()};$('oU').onclick=()=>{base=Math.min(84,base+12);drawKeys()};
 if(navigator.requestMIDIAccess)navigator.requestMIDIAccess().then(a=>{let c=0;a.inputs.forEach(i=>{c++;i.onmidimessage=e=>{const[s,n,v]=e.data,k=s&0xf0;if(k==0x90&&v)on(n,v);else if(k==0x80||k==0x90)off(n)}});if(c)$('midiSt').textContent='MIDI keyboard connected'}).catch(()=>{});
-let demoT=[];
-$('demo').onclick=()=>{init();demoT.forEach(clearTimeout);demoT=[];const r=[0,3,7,10,12,10,7,3,0,7,12,15,12,7,3,7];r.forEach((n,i)=>{demoT.push(setTimeout(()=>{const m=base+n;on(m,90);setTimeout(()=>off(m),180)},i*230))})};
+// demo riff: LOOP DEMO plays it round and round (tweak the sliders and hear the change on the next note); DICE etc. play it once when idle
+const RIFF=[0,3,7,10,12,10,7,3,0,7,12,15,12,7,3,7];let demoT=null,demoN=0,demoLoop=false;
+function demoStep(){const ms=30000/+$('tempo').value,m=base+RIFF[demoN%16];on(m,90);setTimeout(()=>off(m),ms*.78);demoN++;demoT=(demoLoop||demoN%16)?setTimeout(demoStep,ms):null}
+$('tempo').oninput=()=>{$('tv').textContent=$('tempo').value};
+function flash(){init();if(!demoT){demoN=0;demoStep()}}
+function demoUi(){$('demo').textContent=demoLoop?'■ STOP DEMO':'🔁 LOOP DEMO';$('demo').classList.toggle('on',demoLoop)}
+$('demo').onclick=()=>{init();if(demoLoop){demoLoop=false;clearTimeout(demoT);demoT=null}else{demoLoop=true;if(!demoT){demoN=0;demoStep()}}demoUi()};
 
 // ---------- controls ----------
 const ui={};
 function build(){
  const box=$('ctls');box.innerHTML='';
  SCHEMA.forEach(([title,items])=>{
-  const pn=document.createElement('div');pn.className='panel';pn.innerHTML='<h2>'+title+'</h2><div class="grid"></div>';const gr=pn.lastChild;
+  const pn=document.createElement('div');const sid=STAGES[title];pn.className='panel';if(sid)pn.dataset.s=sid;pn.innerHTML='<h2><span>'+title+'</span>'+(sid?'<button class="tg" data-s="'+sid+'">ON</button>':title=='OSC 1'?'<button class="tg" data-s="solo" title="hear only oscillator 1">SOLO</button>':'')+'</h2><div class="grid"></div>';const gr=pn.lastChild;
   items.forEach(it=>{
    const [path,label]=it,c=document.createElement('div');c.className='ctl';
    if(Array.isArray(it[2])){
@@ -208,6 +227,12 @@ function build(){
   box.appendChild(pn);
  });
 }
+function stageUi(){
+ document.querySelectorAll('.panel[data-s]').forEach(pn=>{const o=!!byp[pn.dataset.s],b=pn.querySelector('.tg');pn.classList.toggle('dim',o);b.textContent=o?'OFF':'ON';b.classList.toggle('offb',o)});
+ const so=document.querySelector('.tg[data-s=solo]');if(so)so.classList.toggle('on',!!(byp.o2&&byp.sn&&byp.fm));
+ const n=Object.keys(byp).filter(k=>byp[k]).map(k=>LBL[k]);$('st').textContent=n.length?'SWITCHED OFF FOR LISTENING (NOT SAVED): '+n.join(', '):'';fxUpdate()}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.tg');if(!b)return;const s=b.dataset.s;if(s=='solo'){const all=byp.o2&&byp.sn&&byp.fm;byp.o2=byp.sn=byp.fm=!all}else byp[s]=!byp[s];stageUi()});
+$('allon').onclick=()=>{for(const k in byp)byp[k]=false;stageUi()};
 const refresh=()=>{Object.values(ui).forEach(f=>f());fxUpdate()};
 function load(p){P=mg(INIT,p);refresh()}
 
@@ -230,7 +255,6 @@ const ADJ=['Velvet','Neon','Rusty','Glass','Sleepy','Electric','Wobbly','Cosmic'
 const funName=()=>ADJ[Math.floor(R()*16)]+' '+NOUN[Math.floor(R()*16)];
 $('dice').onclick=()=>{init();rnd(+$('wild').value,false);flash()};
 $('mut').onclick=()=>{init();rnd(+$('wild').value,true);flash()};
-const flash=()=>{$('demo').click()};
 $('start').innerHTML=Object.keys(START).map(k=>'<option>'+k+'</option>').join('');
 $('start').onchange=e=>{init();load(START[e.target.value]);$('nm').value='';};
 
@@ -241,11 +265,11 @@ const putLib=o=>{try{localStorage.setItem(KEY,JSON.stringify(o));return true}cat
 function drawLib(){
  const L=lib(),k=Object.keys(L);$('lib').innerHTML=k.length?'':'<span class="hint">nothing saved yet</span>';
  k.forEach(n=>{const c=document.createElement('span');c.className='chip';c.innerHTML='<span></span><button>▶</button><button>✕</button>';c.firstChild.textContent=n;
-  c.children[1].onclick=()=>{init();load(L[n]);$('nm').value=n;$('demo').click()};
+  c.children[1].onclick=()=>{init();load(L[n]);$('nm').value=n;flash()};
   c.children[2].onclick=()=>{if(confirm('Delete "'+n+'"?')){delete L[n];putLib(L);drawLib()}};$('lib').appendChild(c)});
 }
 const clean=t=>t.replace(/[^\x20-\x7E]|["<>&\\]/g,'').trim().slice(0,30);
-$('save').onclick=()=>{const n=clean($('nm').value)||funName(),L=lib();L[n]={v:1,...JSON.parse(JSON.stringify(P))};if(putLib(L)){$('nm').value=n;$('st').textContent='SAVED "'+n.toUpperCase()+'"';drawLib()}};
+$('save').onclick=()=>{const n=clean($('nm').value)||funName(),L=lib();L[n]={v:1,...JSON.parse(JSON.stringify(P))};if(putLib(L)){$('nm').value=n;$('st').textContent='SAVED "'+n.toUpperCase()+'"'+(Object.values(byp).some(Boolean)?' · SAVED WITH ALL STAGES ON':'');drawLib()}};
 $('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(lib(),null,1)],{type:'application/json'}));a.download='mysounds.json';a.click()};
 $('cp').onclick=()=>{const t=JSON.stringify({name:$('nm').value||'untitled',v:1,...P});(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>$('st').textContent='PATCH COPIED').catch(()=>{prompt('Copy this patch:',t)})};
 $('imp').onclick=()=>$('fi').click();
@@ -256,7 +280,7 @@ function openIn(target,url){
  init();const n=clean($('nm').value)||funName(),L=lib(),patch={v:1,...JSON.parse(JSON.stringify(P))};L[n]=patch;
  if(!putLib(L))return;$('nm').value=n;drawLib();
  try{localStorage.setItem('novalab:handoff',JSON.stringify({name:n,patch,target,lane:+$('lane').value}))}catch(e){$('st').textContent='BROWSER STORAGE UNAVAILABLE';return}
- $('st').textContent='SAVED "'+n.toUpperCase()+'" · OPENING '+(target=='loop'?'NOVA LOOP':'NOVASYNTH');
+ $('st').textContent='SAVED "'+n.toUpperCase()+'"'+(Object.values(byp).some(Boolean)?' (ALL STAGES ON)':'')+' · OPENING '+(target=='loop'?'NOVA LOOP':'NOVASYNTH');
  if(!window.open(url,'_blank'))location.href=url;
 }
 $('toLoop').onclick=()=>openIn('loop','novaloop.html');
