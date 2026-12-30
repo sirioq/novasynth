@@ -984,7 +984,21 @@ function patchVoice(ctx,dest,p,m,vel,t,d,gain){
  let rt=Infinity;const stop=w=>{w=Math.max(w||ctx.currentTime,t);if(w>=rt)return;rt=w;const x=w-t,a=p.amp.a,lv=x<a?pk*x/a:pk*p.amp.s+pk*(1-p.amp.s)*Math.exp(-(x-a)/(p.amp.d/3));g.gain.cancelScheduledValues(w);g.gain.setValueAtTime(lv,w);g.gain.setTargetAtTime(0,w,p.amp.r/3);os.forEach(o=>{try{o.stop(w+p.amp.r*2+.3)}catch(e){}})};
  if(d!=null)stop(t+d);return{stop};
 }
-function makeMySound(id) { return { play: (note, when, o) => { const p = MYS[id.slice(3)]; if (!p) return { stop() {} }; return patchVoice(ctx, filterNode, p, note, 1, when || ctx.currentTime, (o && o.duration) || 1, ((o && o.gain) || 1) * 0.04); } }; }
+// Effects that travel with a Nova Lab sound (drive -> chorus -> reverb), built once per destination and shared by every note that uses them; same chain as Nova Lab
+function patchFx(ctx,dest,fx,out){
+ fx=fx||{};const key=[fx.drive,fx.chor,fx.rev].map(v=>(+v||0).toFixed(2)).join('|'),B=dest._pf||(dest._pf={});let b=B[key];
+ if(!b){
+  const inp=ctx.createGain(),sum=ctx.createGain(),og=ctx.createGain();let x=inp;
+  if(fx.drive>0){const w=ctx.createWaveShaper(),k=fx.drive*40,c=new Float32Array(512);for(let i=0;i<512;i++){const v=i/256-1;c[i]=((1+k)*v)/(1+k*Math.abs(v))*(1/(1+k*.02))}w.curve=c;inp.connect(w);x=w}
+  x.connect(sum);
+  if(fx.chor>0){const dl=ctx.createDelay(.05),lf=ctx.createOscillator(),lg=ctx.createGain(),cg=ctx.createGain();dl.delayTime.value=.018;lf.frequency.value=.7;lg.gain.value=.004;lf.connect(lg);lg.connect(dl.delayTime);lf.start();cg.gain.value=fx.chor*.7;x.connect(dl);dl.connect(cg);cg.connect(sum)}
+  if(fx.rev>0){if(!ctx._ir){const n=Math.floor(ctx.sampleRate*1.8),ir=ctx.createBuffer(2,n,ctx.sampleRate);for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.5)}ctx._ir=ir}
+   const cv=ctx.createConvolver(),rg=ctx.createGain();cv.buffer=ctx._ir;rg.gain.value=fx.rev*.8;x.connect(cv);cv.connect(rg);rg.connect(sum)}
+  sum.connect(og);og.connect(dest);b=B[key]={inp,og};
+ }
+ b.og.gain.value=out;return b.inp;
+}
+function makeMySound(id) { return { play: (note, when, o) => { const p = MYS[id.slice(3)]; if (!p) return { stop() {} }; o = o || {}; const lv = o.lv != null ? o.lv : (o.gain || 1), vel = o.vel != null ? o.vel : 1; return patchVoice(ctx, patchFx(ctx, filterNode, p.fx, lv * 0.04 / 0.3), p, note, vel, when || ctx.currentTime, o.duration || 1, 0.3); } }; }
 
 function getCatForInstr(id) {
   for (const [cat, items] of Object.entries(INSTRUMENT_DB)) {
@@ -1512,7 +1526,7 @@ function noteOnSF(note, velocity) {
   if (!sfInstr) return;
   if (sfActive.has(note)) { try { sfActive.get(note).stop(); } catch(e) {} sfActive.delete(note); }
   const node = sfInstr.play(note, ctx.currentTime, {
-    gain: (velocity / 127) * sfGain, duration: 60
+    gain: (velocity / 127) * sfGain, duration: 60, vel: velocity / 127, lv: sfGain
   });
   sfActive.set(note, node);
   updateUI(note, midiToFreq(note), velocity);
@@ -1671,7 +1685,7 @@ function noteOnAtTime(note, velocity, time) {
   if (pianoMode) {
     if (!sfInstr) return;
     if (sfActive.has(note)) { try { sfActive.get(note).stop(time); } catch(e) {} sfActive.delete(note); }
-    const node = sfInstr.play(note, time, { gain: (velocity / 127) * sfGain, duration: 60 });
+    const node = sfInstr.play(note, time, { gain: (velocity / 127) * sfGain, duration: 60, vel: velocity / 127, lv: sfGain });
     sfActive.set(note, node);
     const msUntil = (time - ctx.currentTime) * 1000;
     setTimeout(() => { updateUI(note, midiToFreq(note), velocity); highlightKey(note, true); updatePolyCount(); }, Math.max(0, msUntil));
@@ -2905,7 +2919,7 @@ function midiFireNote(track, note, durSec, playAt) {
         try { track.noteActive.get(note.midi).stop(playAt); } catch(e) {}
       }
       const node = track.sfInstr.play(note.midi, playAt, {
-        gain:     note.velocity * midiVolume,
+        gain:     note.velocity * midiVolume, vel: note.velocity, lv: midiVolume,
         duration: Math.max(durSec, 0.05),   // the note ends where the MIDI file says; the instrument's own release fades it
       });
       track.noteActive.set(note.midi, node);
