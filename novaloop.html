@@ -197,7 +197,7 @@ const CH={triad:[0,2,4],'7th':[0,2,4,6],sus2:[0,1,4],sus4:[0,3,4],power:[0,4,7]}
 function chordDegrees(L,d){const iv=CH[L.ch];if(!iv)return [d];const a=iv.map(x=>d+x),v=L.vo;
  if(v=='open'&&a.length>2)a[1]+=7;else if(v=='inv1')a[0]+=7;else if(v=='inv2'&&a.length>2){a[0]+=7;a[1]+=7}else if(v=='bass')a.unshift(d-7);
  return a.sort((x,y)=>x-y)}
-function playDeg(i,d,v,t,dur){const L=S.lanes[i];chordDegrees(L,d).forEach(g=>voice(i,toMidi(L,g),v,t,dur))}
+function playDeg(i,d,v,t,dur){const L=S.lanes[i];return chordDegrees(L,d).map(g=>voice(i,toMidi(L,g),v,t,dur))}
 function marks(L){const o={},t={},m={};if(L.t=='d')return{o,t,m};const cd=!!CH[L.ch];
  L.notes.forEach(n=>{o[n.p+'|'+n.s]=1;const l=n.l||1;for(let k=0;k<l&&n.s+k<STEPS;k++){if(k)t[n.p+'|'+(n.s+k)]=1;if(cd)chordDegrees(L,n.p).forEach(g=>{g=g>7?g-7:g<0?g+7:g;if(g!=n.p)m[g+'|'+(n.s+k)]=1})}});return{o,t,m}}
 const toMidi=(L,d)=>L.base+K()+12*O(S.lanes.indexOf(L))+12*Math.floor(d/7)+SC[S.scale][((d%7)+7)%7];
@@ -216,8 +216,8 @@ let openHats=[];
 function choke(t){openHats=openHats.filter(h=>{if(h.t>=t)return true;h.g.gain.setTargetAtTime(0,t,.012);h.s.stop(t+.1);return false})}
 function drum(n,v,t){const b=buf[n];if(!b)return;const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;g.gain.value=v/127*(DG[n]||.5)*(KG[S.kit]||1)*((KB[S.kit]||{})[n]||1);s.connect(g);g.connect(bus[0]);s.start(t);if(n==42||n==44)choke(t);if(n==46){const h={s,g,t};openHats.push(h);s.onended=()=>{openHats=openHats.filter(x=>x!=h)}}}
 // built-in synths: oscillators -> low-pass filter -> volume envelope
-function synth(i,q,m,v,t,d){const hz=440*2**((m-69)/12),n=q.slice(4),g=ctx.createGain(),f=ctx.createBiquadFilter(),oe=OENV[q]||[.01,.21],pk=v/127*(OSCG[q]||.1),off=t+Math.max(d,oe[0]),end=t+d+oe[1]*2+.3;
- const osc=(type,fr,cents,dest)=>{const o=ctx.createOscillator();o.type=type;o.frequency.value=fr;if(cents)o.detune.value=cents;o.connect(dest||f);o.start(t);o.stop(end);return o};
+function synth(i,q,m,v,t,d){const oscs=[],hz=440*2**((m-69)/12),n=q.slice(4),g=ctx.createGain(),f=ctx.createBiquadFilter(),oe=OENV[q]||[.01,.21],pk=v/127*(OSCG[q]||.1),off=t+Math.max(d,oe[0]),end=t+d+oe[1]*2+.3;
+ const osc=(type,fr,cents,dest)=>{const o=ctx.createOscillator();oscs.push(o);o.type=type;o.frequency.value=fr;if(cents)o.detune.value=cents;o.connect(dest||f);o.start(t);o.stop(end);return o};
  f.type='lowpass';f.frequency.value={sub:900,fatsaw:3000,pad:1200,bell:9000,moog:2800,acid:3500}[n]||3500;
  if(n=='fatsaw')[-14,0,14].forEach(c=>osc('sawtooth',hz,c));
  else if(n=='pad'){osc('sawtooth',hz,-8);osc('sawtooth',hz,8)}
@@ -226,16 +226,17 @@ function synth(i,q,m,v,t,d){const hz=440*2**((m-69)/12),n=q.slice(4),g=ctx.creat
  else if(n=='acid'){f.Q.value=14;f.frequency.setValueAtTime(3500,t);f.frequency.setTargetAtTime(250,t,.09);osc('sawtooth',hz)}
  else if(n=='moog'){f.Q.value=5;f.frequency.setValueAtTime(2800,t);f.frequency.setTargetAtTime(450,t,.22);osc('sawtooth',hz,-5);osc('sawtooth',hz,5);osc('square',hz/2)}
  else if(n=='organ'){f.frequency.value=9000;[[1,1],[2,.8],[3,.6],[4,.4],[6,.3],[8,.2]].forEach(h=>{const x=ctx.createGain();x.gain.value=h[1]/3.3;x.connect(f);osc('sine',hz*h[0],0,x)})}
- else if(n=='strmach'){f.frequency.value=2200;const l=ctx.createOscillator(),lg=ctx.createGain();l.frequency.value=.6;lg.gain.value=9;l.connect(lg);[-10,0,10].forEach(c=>lg.connect(osc('sawtooth',hz,c).detune));l.start(t);l.stop(end)}
+ else if(n=='strmach'){f.frequency.value=2200;const l=ctx.createOscillator(),lg=ctx.createGain();l.frequency.value=.6;lg.gain.value=9;l.connect(lg);[-10,0,10].forEach(c=>lg.connect(osc('sawtooth',hz,c).detune));l.start(t);l.stop(end);oscs.push(l)}
  else if(n=='bell'){const c=osc('sine',hz),x=ctx.createGain();x.gain.setValueAtTime(hz*2,t);x.gain.setTargetAtTime(hz*.1,t,.35);osc('sine',hz*3.5,0,x);x.connect(c.frequency)}
  else osc(n,hz);
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(n=='organ'?pk*1.6:pk,t+oe[0]);if(n=='organ')g.gain.setTargetAtTime(pk,t+oe[0],.02);
  if(n=='pluck'||n=='bell')g.gain.setTargetAtTime(0,t+oe[0],n=='bell'?.6:.25);
- g.gain.setTargetAtTime(0,off,oe[1]/3);f.connect(g);g.connect(bus[i])}
+ g.gain.setTargetAtTime(0,off,oe[1]/3);f.connect(g);g.connect(bus[i]);
+ let rt=off;return{stop(w){w=Math.max(w||ctx.currentTime,t);if(w>=rt)return;rt=w;const x=w-t,y=x-oe[0],top=n=='organ'?pk*1.6:pk,lv=x<oe[0]?top*x/oe[0]:n=='pluck'?pk*Math.exp(-y/.25):n=='bell'?pk*Math.exp(-y/.6):n=='organ'?pk+.6*pk*Math.exp(-y/.02):pk;g.gain.cancelScheduledValues(w);g.gain.setValueAtTime(lv,w);g.gain.setTargetAtTime(0,w,oe[1]/3);oscs.forEach(o=>{try{o.stop(w+oe[1]*2+.3)}catch(e){}})}}}
 function voice(i,m,v,t,d,qo){const q=qo||I(i);
- if(q.startsWith('osc:'))synth(i,q,m,v,t,d);
- else if(q.startsWith('my:')){const p=MYS[q.slice(3)];if(p)try{patchVoice(ctx,patchFx(ctx,bus[i],i==2?Object.assign({},p.fx,{drive:0,chor:0}):p.fx,.4),p,m,v/127,t,d,.3)}catch(e){}}
- else{const f=SFC[i+q];if(f&&f.play)f.play(m,t,{gain:v/127*SFG*(INB[q]||1),duration:Math.max(d,MD[q]||0),adsr:ENV[q]})}}
+ if(q.startsWith('osc:'))return synth(i,q,m,v,t,d);
+ else if(q.startsWith('my:')){const p=MYS[q.slice(3)];if(p)try{return patchVoice(ctx,patchFx(ctx,bus[i],i==2?Object.assign({},p.fx,{drive:0,chor:0}):p.fx,.4),p,m,v/127,t,d,.3)}catch(e){}}
+ else{const f=SFC[i+q];if(f&&f.play)return f.play(m,t,{gain:v/127*SFG*(INB[q]||1),duration:Math.max(d,MD[q]||0),adsr:ENV[q]})}}
 function click(t,a){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=a?1500:1000;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.06)}
 function pump(){const sd=60/S.bpm/4;
  while(nextT<ctx.currentTime+.12){const st=tick%STEPS,t=nextT+(st%2?S.swing*.33*sd:0);
@@ -260,7 +261,14 @@ function ui(){drawParts();drawOrder();drawSongTab();syncLanes();
   lp.textContent=playing?'■ STOP':'▶ PLAY';lp.classList.toggle('on',playing);lr.classList.toggle('on',r);lr.textContent=r&&countIn>0?'● COUNT-IN':'● REC'});const pp=playing&&playMode=='part',ps=playing&&playMode=='song';$('ppart').textContent=pp?'■ STOP PART':'▶ PLAY PART';$('ppart').classList.toggle('on',pp);$('psong').textContent=ps?'■ STOP SONG':'▶ PLAY SONG';$('psong').classList.toggle('on',ps)}
 function togglePlay(){if(playing)stop();else{playMode='pat';play(false)}}
 function toggleRec(i){if(rec&&arm==i){rec=false;ui();return}arm=i;rec=true;if(playing)ui();else{playMode='pat';play(true)}}
-function live(n,v){const L=S.lanes[arm];if(L.t=='d'){const p=DKEY[n%12];if(p)drum(p,v,ctx.currentTime)}else if(CH[L.ch])playDeg(arm,degree(n),v,ctx.currentTime,.5);else voice(arm,n,v,ctx.currentTime,.5)}
+// keyboard notes: held until you let go of the key (then the sound plays its own release). Instruments that need a minimum length (MD) keep it.
+let liveH={};
+function liveStop(n,t){(liveH[n]||[]).forEach(h=>{try{h&&h.stop&&h.stop(t)}catch(e){}});delete liveH[n]}
+function liveAll(){Object.keys(liveH).forEach(n=>liveStop(n,ctx?ctx.currentTime:0))}
+function live(n,v){const L=S.lanes[arm];if(L.t=='d'){const p=DKEY[n%12];if(p)drum(p,v,ctx.currentTime)}
+ else{const q=I(arm)||'',t=ctx.currentTime,min=t+(MD[q]||0);liveStop(n,t);
+  const hs=CH[L.ch]?playDeg(arm,degree(n),v,t,60):[voice(arm,n,v,t,60)];
+  liveH[n]=hs.map(h=>h&&h.stop?{stop:w=>h.stop(Math.max(w,min))}:null)}}
 function onNote(n,v){if(away||document.hidden||!ctx)return;live(n,v);if(!rec||!playing||countIn>0||!sch.length)return;
  const L=S.lanes[arm],t=ctx.currentTime;let b=sch[0];sch.forEach(e=>{if(Math.abs(e.t-t)<Math.abs(b.t-t))b=e});
  const p=L.t=='d'?DKEY[n%12]:degree(n);if(p==null)return;
@@ -279,7 +287,7 @@ function dMove(x,y){if(!drag)return;const g=$('g'+drag.i),e=document.elementFrom
  const s=+c.dataset.s;if(!drag.moved&&s==drag.n.s)return;const l=Math.max(1,s-drag.n.s+1);drag.moved=true;if(drag.n.l!=l){drag.n.l=l;paint(drag.i)}}
 function dEnd(){if(!drag)return;const L=S.lanes[drag.i];if(drag.hit&&!drag.moved){const k=L.notes.indexOf(drag.n);if(k>=0)L.notes.splice(k,1)}const i=drag.i;drag=null;drawLane(i);save()}
 addEventListener('mousemove',e=>dMove(e.clientX,e.clientY));addEventListener('mouseup',dEnd);
-function onOff(n){const h=held[n];if(!h)return;delete held[n];h.o.l=Math.max(1,Math.min(16,Math.round((ctx.currentTime-h.t)/(60/S.bpm/4))));save()}
+function onOff(n){liveStop(n,ctx?ctx.currentTime:0);const h=held[n];if(!h)return;delete held[n];h.o.l=Math.max(1,Math.min(16,Math.round((ctx.currentTime-h.t)/(60/S.bpm/4))));save()}
 function rows(i){const L=S.lanes[i];if(L.t=='d')return DR.filter(r=>buf[r[0]]).map(r=>[r[0],r[1]]);
  const a=[];for(let d=7;d>=0;d--)a.push([d,NN[((K()+SC[S.scale][d%7])%12+12)%12],d%7==0]);return a}
 function drawLane(i){const L=S.lanes[i],g=$('g'+i);let h='';const mk=marks(L),tl=mk.t,cm=mk.m;
@@ -412,7 +420,7 @@ function toSynth(loop){const b=midiOut(loop);if(!b)return;let t='';for(let i=0;i
 $('tosyn').onclick=()=>toSynth(false);$('tosynl').onclick=()=>toSynth(true);
 // A page in a background tab still receives the keyboard's notes. While another page is in front this one stops playing and
 // ignores the keyboard, so only the page you are looking at makes sound; it wakes up again when you come back.
-function leave(){away=true;held={};if(playing)stop()}
+function leave(){away=true;held={};liveAll();if(playing)stop()}
 function comeBack(){if(!away)return;away=false;if(ctx&&ctx.state!='running')ctx.resume();setSt('BACK ON NOVALOOP · YOUR KEYBOARD PLAYS HERE AGAIN')}
 document.addEventListener('visibilitychange',()=>{document.hidden?leave():comeBack()});
 addEventListener('focus',comeBack);
