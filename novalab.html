@@ -55,6 +55,7 @@ canvas.env{height:96px;margin-bottom:10px}
   <button id="oD">OCT −</button><span id="oV">C3</span><button id="oU">OCT +</button>
   <button id="demo">🔁 LOOP DEMO</button>
   <label class="hint">TEMPO <input type="range" id="tempo" min="60" max="200" value="130" style="width:90px"> <span id="tv">130</span></label>
+  <label class="hint">NOTE LENGTH <input type="range" id="gate" min="20" max="200" value="78" style="width:80px"> <span id="gv">78%</span></label>
   <span class="hint" id="midiSt">keys: A–K / W E T Y U · MIDI keyboard works in Chrome</span>
  </div>
 </div>
@@ -114,7 +115,6 @@ const START={
 'INIT (plain saw)':{},
 'GRITTY INTRO STAB':{o1:{t:'sine',oct:-1},o2:{mix:0},noise:.04,fm:{amt:3.5,ratio:2,dec:.2},fl:{cut:3000,res:1,env:1,dec:.15},amp:{a:.002,d:.3,s:.35,r:.12},fx:{drive:.8,chor:0,rev:.1}},
 'SHOW ME LOVE ORGAN':{o1:{t:'triangle'},o2:{t:'square',oct:2,det:0,mix:.3},sub:.4,fl:{cut:800,res:1.5,env:4.5,dec:.3},amp:{a:.005,d:1.2,s:.5,r:.25},fx:{drive:.15,chor:.4,rev:.25}},
-'SHOW ME LOVE ORGAN (CHORDS)':{o1:{t:'triangle'},o2:{t:'square',oct:2,det:0,mix:.3},sub:0,fl:{cut:2000,res:1.5,env:1.5,dec:.3},amp:{a:.005,d:1.2,s:.5,r:.25},fx:{drive:0,chor:0,rev:.2}},
 'SUB BASS':{o1:{t:'sine'},o2:{t:'triangle',oct:0,mix:.6},fl:{cut:900},amp:{d:.3,s:.8,r:.15}},
 'ACID BASS':{o2:{mix:0},fl:{cut:300,res:14,env:3.5,dec:.12},amp:{d:.2,s:.5,r:.08}},
 'MOOG BASS':{o1:{det:-5},o2:{t:'square',oct:-1,det:5,mix:.5},fl:{cut:500,res:5,env:2.2,dec:.25},amp:{s:.8,r:.15}},
@@ -184,7 +184,7 @@ function start(m,vel){
 // ---------- keyboard ----------
 let base=48;const held={};
 const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-function on(m,v=100){if(held[m])return;const first=!Object.keys(held).length;held[m]=start(m,v);kd(m,1);if(first)envN={t0:performance.now(),rel:null}}
+function on(m,v=100){if(held[m]||document.hidden)return;const first=!Object.keys(held).length;held[m]=start(m,v);kd(m,1);if(first)envN={t0:performance.now(),rel:null}}
 function off(m){if(!held[m])return;held[m]();delete held[m];kd(m,0);if(envN&&envN.rel===null&&!Object.keys(held).length)envN.rel=(performance.now()-envN.t0)/1000}
 function kd(m,d){const e=document.querySelector('[data-m="'+(m-base)+'"]');if(e)e.classList.toggle('dn',!!d)}
 function drawKeys(){
@@ -201,12 +201,15 @@ $('keys').addEventListener('pointermove',e=>{if(!(e.pointerId in ptr))return;con
 const KM={a:0,w:1,s:2,e:3,d:4,f:5,t:6,g:7,y:8,h:9,u:10,j:11,k:12,o:13,l:14};
 addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||/INPUT|SELECT/.test(document.activeElement.tagName)&&document.activeElement.type=='text')return;const n=KM[e.key.toLowerCase()];if(n!==undefined)on(base+n)});
 addEventListener('keyup',e=>{const n=KM[e.key.toLowerCase()];if(n!==undefined)off(base+n)});
+// when this tab is in the background it goes quiet and ignores the keyboard, so a MIDI keyboard only plays the page you are looking at
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;Object.keys(held).forEach(m=>off(+m));demoLoop=false;clearTimeout(demoT);demoT=null;demoUi()});
 $('oD').onclick=()=>{base=Math.max(24,base-12);drawKeys()};$('oU').onclick=()=>{base=Math.min(84,base+12);drawKeys()};
 if(navigator.requestMIDIAccess)navigator.requestMIDIAccess().then(a=>{let c=0;a.inputs.forEach(i=>{c++;i.onmidimessage=e=>{const[s,n,v]=e.data,k=s&0xf0;if(k==0x90&&v)on(n,v);else if(k==0x80||k==0x90)off(n)}});if(c)$('midiSt').textContent='MIDI keyboard connected'}).catch(()=>{});
 // demo riff: LOOP DEMO plays it round and round (tweak the sliders and hear the change on the next note); DICE etc. play it once when idle
 const RIFF=[0,3,7,10,12,10,7,3,0,7,12,15,12,7,3,7];let demoT=null,demoN=0,demoLoop=false;
-function demoStep(){const ms=30000/+$('tempo').value,m=base+RIFF[demoN%16];on(m,90);setTimeout(()=>off(m),ms*.78);demoN++;demoT=(demoLoop||demoN%16)?setTimeout(demoStep,ms):null}
+function demoStep(){const ms=30000/+$('tempo').value,m=base+RIFF[demoN%16];on(m,90);setTimeout(()=>off(m),ms*(+$('gate').value/100));demoN++;demoT=(demoLoop||demoN%16)?setTimeout(demoStep,ms):null}
 $('tempo').oninput=()=>{$('tv').textContent=$('tempo').value};
+$('gate').oninput=()=>{$('gv').textContent=$('gate').value+'%'};
 function flash(){init();if(!demoT){demoN=0;demoStep()}}
 function demoUi(){$('demo').textContent=demoLoop?'■ STOP DEMO':'🔁 LOOP DEMO';$('demo').classList.toggle('on',demoLoop)}
 $('demo').onclick=()=>{init();if(demoLoop){demoLoop=false;clearTimeout(demoT);demoT=null}else{demoLoop=true;if(!demoT){demoN=0;demoStep()}}demoUi()};
@@ -396,4 +399,6 @@ function draw(){
  for(let x=0;x<w;x++){const v=d[s+Math.floor(x/w*900)]||0;x?g2.lineTo(x,h/2-v*h*.45):g2.moveTo(x,h/2-v*h*.45)}g2.stroke();g2.shadowBlur=0;
 }
 build();drawKeys();refresh();drawLib();draw();
-</script></body></html>
+</script><script data-goatcounter="https://sirioq.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+</body></html>
