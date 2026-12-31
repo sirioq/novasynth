@@ -1,0 +1,227 @@
+{
+ "Atomic Lantern": {
+  "v": 1,
+  "o1": {
+   "t": "sawtooth",
+   "oct": 0,
+   "det": 24
+  },
+  "o2": {
+   "t": "square",
+   "oct": 0,
+   "det": 30,
+   "mix": 0.63
+  },
+  "sub": 0.34,
+  "noise": 0,
+  "fm": {
+   "amt": 4.5,
+   "ratio": 0.5,
+   "dec": 0.85
+  },
+  "fl": {
+   "t": "lowpass",
+   "cut": 1617,
+   "res": 6.5,
+   "env": 0.5,
+   "dec": 1.21
+  },
+  "amp": {
+   "a": 0.159,
+   "d": 0.44,
+   "s": 0.61,
+   "r": 0.14
+  },
+  "lfo": {
+   "rate": 4.9,
+   "pit": 40,
+   "flt": 0.5,
+   "amp": 0.31
+  },
+  "fx": {
+   "drive": 0,
+   "chor": 0,
+   "rev": 0
+  }
+ },
+ "Sleepy Comet": {
+  "v": 1,
+  "o1": {
+   "t": "sawtooth",
+   "oct": 0,
+   "det": 1
+  },
+  "o2": {
+   "t": "triangle",
+   "oct": 1,
+   "det": -12,
+   "mix": 0.26
+  },
+  "sub": 0.06,
+  "noise": 0.22,
+  "fm": {
+   "amt": 2.1,
+   "ratio": 4,
+   "dec": 1.11
+  },
+  "fl": {
+   "t": "lowpass",
+   "cut": 2378,
+   "res": 6.5,
+   "env": 3.1,
+   "dec": 1.18
+  },
+  "amp": {
+   "a": 1.05,
+   "d": 0.56,
+   "s": 0.8300000000000001,
+   "r": 0.93
+  },
+  "lfo": {
+   "rate": 4.3,
+   "pit": 8,
+   "flt": 1.6500000000000001,
+   "amp": 0.33
+  },
+  "fx": {
+   "drive": 0.4,
+   "chor": 0.18,
+   "rev": 0.16
+  }
+ },
+ "sharp pluck": {
+  "v": 1,
+  "o1": {
+   "t": "sawtooth",
+   "oct": 0,
+   "det": 1
+  },
+  "o2": {
+   "t": "triangle",
+   "oct": 1,
+   "det": -12,
+   "mix": 0.26
+  },
+  "sub": 0.06,
+  "noise": 0.22,
+  "fm": {
+   "amt": 2.1,
+   "ratio": 4,
+   "dec": 1.11
+  },
+  "fl": {
+   "t": "lowpass",
+   "cut": 2378,
+   "res": 6.5,
+   "env": 3.1,
+   "dec": 1.18
+  },
+  "amp": {
+   "a": 0.002,
+   "d": 0.24,
+   "s": 0.25,
+   "r": 0.02
+  },
+  "lfo": {
+   "rate": 4.3,
+   "pit": 8,
+   "flt": 1.6500000000000001,
+   "amp": 0.33
+  },
+  "fx": {
+   "drive": 0.4,
+   "chor": 0.18,
+   "rev": 0.16
+  }
+ },
+ "Korg organ": {
+  "v": 1,
+  "o1": {
+   "t": "triangle",
+   "oct": 0,
+   "det": 0
+  },
+  "o2": {
+   "t": "square",
+   "oct": 2,
+   "det": 0,
+   "mix": 0.3
+  },
+  "sub": 0.4,
+  "noise": 0,
+  "fm": {
+   "amt": 0,
+   "ratio": 2,
+   "dec": 0.3
+  },
+  "fl": {
+   "t": "lowpass",
+   "cut": 800,
+   "res": 1.5,
+   "env": 4.5,
+   "dec": 0.3
+  },
+  "amp": {
+   "a": 0.005,
+   "d": 1.2,
+   "s": 0.5,
+   "r": 0.25
+  },
+  "lfo": {
+   "rate": 5,
+   "pit": 0,
+   "flt": 0,
+   "amp": 0
+  },
+  "fx": {
+   "drive": 0.15,
+   "chor": 0.4,
+   "rev": 0.25
+  }
+ },
+ "gritty intro": {
+  "v": 1,
+  "o1": {
+   "t": "sine",
+   "oct": -1,
+   "det": 0
+  },
+  "o2": {
+   "t": "sawtooth",
+   "oct": 0,
+   "det": 7,
+   "mix": 0
+  },
+  "sub": 0,
+  "noise": 0.04,
+  "fm": {
+   "amt": 3.5,
+   "ratio": 2,
+   "dec": 0.2
+  },
+  "fl": {
+   "t": "lowpass",
+   "cut": 3000,
+   "res": 1,
+   "env": 1,
+   "dec": 0.15
+  },
+  "amp": {
+   "a": 0.002,
+   "d": 0.3,
+   "s": 0.35,
+   "r": 0.12
+  },
+  "lfo": {
+   "rate": 5,
+   "pit": 0,
+   "flt": 0,
+   "amp": 0
+  },
+  "fx": {
+   "drive": 0.8,
+   "chor": 0,
+   "rev": 0.1
+  }
+ }
+}
