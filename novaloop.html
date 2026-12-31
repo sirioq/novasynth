@@ -234,7 +234,7 @@ function synth(i,q,m,v,t,d){const hz=440*2**((m-69)/12),n=q.slice(4),g=ctx.creat
  g.gain.setTargetAtTime(0,off,oe[1]/3);f.connect(g);g.connect(bus[i])}
 function voice(i,m,v,t,d,qo){const q=qo||I(i);
  if(q.startsWith('osc:'))synth(i,q,m,v,t,d);
- else if(q.startsWith('my:')){const p=MYS[q.slice(3)];if(p)try{patchVoice(ctx,patchFx(ctx,bus[i],p.fx,.4),p,m,v/127,t,d,.3)}catch(e){}}
+ else if(q.startsWith('my:')){const p=MYS[q.slice(3)];if(p)try{patchVoice(ctx,patchFx(ctx,bus[i],i==2?Object.assign({},p.fx,{drive:0,chor:0}):p.fx,.4),p,m,v/127,t,d,.3)}catch(e){}}
  else{const f=SFC[i+q];if(f&&f.play)f.play(m,t,{gain:v/127*SFG*(INB[q]||1),duration:Math.max(d,MD[q]||0),adsr:ENV[q]})}}
 function click(t,a){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=a?1500:1000;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+.06)}
 function pump(){const sd=60/S.bpm/4;
